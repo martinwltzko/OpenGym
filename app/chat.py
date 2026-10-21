@@ -33,6 +33,8 @@ class ChatService:
         self.conversations = self.store.load()
         self.current = self.store.preference("current")
         self.active_conversation = None
+        self.active_job = None
+        self.deleting = set()
         self.on_reply = None
         self.requests = None
         deleted = self.store.deleted()
@@ -84,6 +86,7 @@ class ChatService:
 
     def _save(self, conversation_id=None):
         conversation_id = conversation_id or self.current
+        if conversation_id in self.deleting:return
         conversation = self.conversations[conversation_id]
         if conversation.get("temporary"):
             return
@@ -112,7 +115,7 @@ class ChatService:
 
     def _changed(self, conversation_id=None, save=True):
         conversation_id = conversation_id or self.current
-        if conversation_id not in self.conversations:
+        if conversation_id not in self.conversations or conversation_id in self.deleting:
             return  # A cancelled reply cannot recreate a chat deleted from another device.
         self.revision = uuid.uuid4().hex
         self.conversations[conversation_id]["updated_at"] = time.time()
@@ -132,34 +135,46 @@ class ChatService:
         return self._new(temporary)
 
     def delete(self, conversation_id):
+        from app.chat_assets import ChatAssets, cancel_chat_jobs, wait_for_chat_jobs
         # Admission lock first, matching send(); deletion works while any other job runs.
         with self.jobs.lock, self.lock:
             if conversation_id not in self.conversations:
                 raise ValueError("Dieses Gespräch wurde bereits gelöscht.")
-            if self.active_conversation == conversation_id and self.jobs.state["active"] and self.jobs.state.get("kind") == "chat":
-                self.jobs.cancel(self.jobs.state["id"])
+            if conversation_id in self.deleting:raise ValueError('Dieses Gespräch wird bereits gelöscht.')
+            self.deleting.add(conversation_id)
             conversation = self.conversations[conversation_id]
-            for message in conversation['messages']:
-                for request in message.get('requests',[]):
-                    if request['status'] in ('queued','running') and request.get('job_id'):
-                        self.jobs.cancel(request['job_id'])
-            if not conversation.get("temporary"):
-                self.store.delete(conversation_id)
-                for suffix in (".md", ".meta", ".tmp", ".md.tmp"):
-                    (self.directory / (conversation_id + suffix)).unlink(missing_ok=True)
-            del self.conversations[conversation_id]
-            if self.active_conversation == conversation_id:
-                self.active_conversation = None
-                if self.jobs.state.get("kind") == "chat":
-                    self.jobs.state["prompt"] = "[Gelöschtes Gespräch]"
-                    self.jobs._save()
-            if self.current == conversation_id:
-                self.current = max(self.conversations, key=lambda k: self.conversations[k]["updated_at"]) if self.conversations else None
-            if not self.conversations:
-                self._new()
-            self._remember_current()
-            self.revision = uuid.uuid4().hex
-            return self.snapshot()
+            job_ids={r.get('job_id') for m in conversation['messages'] for r in m.get('requests',[])}
+            if self.active_conversation==conversation_id:job_ids.add(self.active_job)
+            worker=cancel_chat_jobs(self.jobs,job_ids)
+        try:
+            wait_for_chat_jobs(worker)
+            with self.jobs.lock,self.lock:
+                project=self.root.parents[1] if self.root==ROOT else self.root
+                ChatAssets(project,self.directory,'chat:'+conversation_id).delete(conversation,self.jobs,job_ids)
+                return self._delete_stopped(conversation_id)
+        finally:
+            with self.lock:self.deleting.discard(conversation_id)
+
+    def _delete_stopped(self, conversation_id):
+        conversation=self.conversations[conversation_id]
+        if not conversation.get("temporary"):
+            self.store.delete(conversation_id)
+            for suffix in (".md", ".meta", ".tmp", ".md.tmp"):
+                (self.directory / (conversation_id + suffix)).unlink(missing_ok=True)
+        del self.conversations[conversation_id]
+        if self.active_conversation == conversation_id:
+            self.active_conversation = None
+            if self.jobs.state.get('id') == self.active_job:
+                self.jobs.state["prompt"] = "[Gelöschtes Gespräch]"
+                self.jobs._save()
+            self.active_job = None
+        if self.current == conversation_id:
+            self.current = max(self.conversations, key=lambda k: self.conversations[k]["updated_at"]) if self.conversations else None
+        if not self.conversations:
+            self._new()
+        self._remember_current()
+        self.revision = uuid.uuid4().hex
+        return self.snapshot()
 
     def select(self, conversation_id):
         with self.lock:
@@ -227,6 +242,7 @@ class ChatService:
             with self.lock:
                 if conversation_id not in self.conversations:
                     raise ValueError("This conversation is unavailable. Refresh the page.")
+                if conversation_id in self.deleting:raise ValueError('Dieses Gespräch wird gerade gelöscht.')
                 self.active_conversation = conversation_id
 
             def work(context):
@@ -284,5 +300,7 @@ class ChatService:
 
             prompt = "[Temporärer Chat]" if self.conversations[conversation_id].get("temporary") else text
             cleanup = getattr(engine, 'release_transient', engine.unload)
-            return self.jobs.start(getattr(engine, "model_name", MODEL_NAME), prompt, 0, work, cleanup, kind="chat")
+            result=self.jobs.start(getattr(engine, "model_name", MODEL_NAME), prompt, 0, work, cleanup, kind="chat")
+            self.active_job=result['id']
+            return result
         return self.jobs.when_idle(admitted)

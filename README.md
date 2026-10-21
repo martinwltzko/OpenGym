@@ -28,6 +28,10 @@ Die Navigation gruppiert **Image** (Erstellen, Bearbeiten), **Chat** (Chats, Cod
 
 Im Chat-Titelmenü können Bildanfragen aktiviert und ein separates lokales Instruct- und Bildmodell gewählt werden. Ausdrückliche Bildwünsche starten einen Auftrag in der gemeinsamen Queue und erscheinen als Bilder im Gespräch. **Chat → Plugins → Rollenspiel** ergänzt Szenario, Figuren und eine JSON-Erinnerung pro Gespräch; beim Verlassen wird diese durch das gewählte Gedächtnis-Modell komprimiert. Aktivieren unter **Einstellungen → Plugins**. Bilder aus einem Gespräch werden in Spaces automatisch in einer eigenen Gruppe gesammelt; Ausgabeordner bleiben flach. Details: [Plugin-Dokumentation](docs/plugins.md).
 
+Das Löschen eines normalen Chats oder Rollenspiels entfernt nach einer Bestätigung auch sämtliche
+in diesem Gespräch erzeugten Bilder vom Datenträger, einschließlich Spaces und Chat-Kopien.
+Bei Rollenspielen wird außerdem das JSON-Gedächtnis gelöscht. Eigene laufende Aufgaben werden gestoppt.
+
 Das mobile Studio-Menü verwendet ein Drei-Punkte-Icon. Ein Benachrichtigungspunkt zeigt aktive oder wartende Aufträge an; das Menü enthält Warteschlange, Ressourcenmonitor und Einstellungen. Der schwebende Auftragsbalken entfällt auf dem Handy. Im Gespräch bleibt das Menü im Chatkopf erreichbar.
 
 **Einstellungen → Darstellung** bietet Deutsch/Englisch sowie Hell, Dunkel und System. Sprache und Farbschema werden pro Browser gespeichert; System folgt dem Gerät auch bei späteren Änderungen. Prompts und eigene Inhalte bleiben unverändert. Apps und Plugins verwenden dieselbe Palette. Die Glasnavigation, Dialoge und Bereichswechsel haben kurze Übergänge; bei aktivierter Systemeinstellung für reduzierte Bewegung entfallen die Animationen. Scrollpositionen bleiben beim Wechsel zwischen Bereichen erhalten.

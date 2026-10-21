@@ -32,6 +32,12 @@ for line in sys.stdin:
     request_id = request["id"]
     previewer = None
     try:
+        owner=request.get('owner')
+        if owner:
+            from app.chat_assets import ChatAssets
+            owner=ChatAssets.owner(owner['scope'],owner['token'])
+        request_staging=staging/owner['token'] if owner else staging
+        runner.output_dir=request_staging
         def progress(value, desc="Working…", **_):
             global previewer
             if desc == "Encoding prompt" and previewer is None:
@@ -44,17 +50,18 @@ for line in sys.stdin:
         with contextlib.redirect_stdout(sys.stderr):
             paths, metadata, message = runner.generate(request["model"], GenerationConfig(**request["config"]), progress)
             folder = Path(metadata).parent.resolve()
-            if not folder.is_relative_to(staging.resolve()) or any(Path(path).resolve().parent != folder for path in paths):
+            if not folder.is_relative_to(request_staging.resolve()) or any(Path(path).resolve().parent != folder for path in paths):
                 raise RuntimeError("Invalid MOSS output folder.")
             record = json.loads(Path(metadata).read_text(encoding="utf-8"))
             published, sidecars = [], []
             for path in paths:
-                saved, sidecar = publish_image(path, "MOSS", record)
+                saved, sidecar = publish_image(path, "MOSS", record,owner=owner)
                 published.append(saved)
                 sidecars.append(sidecar)
             for path in [*paths, metadata]:
                 Path(path).unlink()
             folder.rmdir()
+            if owner:request_staging.rmdir()
         emit(request_id, "result", images=published, metadata=sidecars[0], message=message)
     except Exception as exc:
         import traceback

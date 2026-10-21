@@ -45,7 +45,7 @@ class ConversationRequests:
     def after_reply(self, identity, user, answer, job):
         with self.chat.lock:
             conversation=self.chat.conversations.get(identity)
-            if not conversation or conversation.get('temporary'):return
+            if not conversation or conversation.get('temporary') or identity in self.chat.deleting:return
             profile=self.profile(conversation)
         if not profile['enabled']:return
         try:
@@ -57,10 +57,14 @@ class ConversationRequests:
                 answer['request_error']=str(error)[:200];self.chat._changed(identity)
 
     def enqueue(self, identity, answer, profile, request):
+        with self.chat.jobs.lock:
+            return self._enqueue_locked(identity,answer,profile,request)
+
+    def _enqueue_locked(self, identity, answer, profile, request):
         token=uuid.uuid4().hex
         item=dict(request,id=token,status='queued')
         with self.chat.lock:
-            if identity not in self.chat.conversations:return
+            if identity not in self.chat.conversations or identity in self.chat.deleting:return
             answer.setdefault('requests',[]).append(item);self.chat._changed(identity)
         def cancelled():
             with self.chat.lock:item['status']='cancelled';self.chat._changed(identity)

@@ -9,6 +9,7 @@ import uuid
 
 from app.chat_store import ChatStore
 from app.model_tasks import IMAGE_QUALITY
+from app.chat_assets import ChatAssets, cancel_chat_jobs, wait_for_chat_jobs
 
 ACTIVE={'queued','running'}
 
@@ -59,7 +60,7 @@ class Roleplay:
     def __init__(self, context, start=True):
         self.context=context; self.lock=threading.RLock()
         self.store=ChatStore(context.data/'conversations.sqlite3')
-        self.chats=self.store.load();self.memories={};self.leases={}
+        self.chats=self.store.load();self.memories={};self.leases={};self.deleting=set()
         self.stopped=threading.Event()
         for identity,chat in self.chats.items():
             requests=[r for m in chat['messages'] for r in m.get('requests',[]) if r.get('url')]
@@ -87,7 +88,7 @@ class Roleplay:
 
     def get(self,identity):
         self.path(identity)
-        if identity not in self.chats:raise ValueError('Gespräch nicht verfügbar.')
+        if identity not in self.chats or identity in self.deleting:raise ValueError('Gespräch nicht verfügbar.')
         return self.chats[identity]
 
     @staticmethod
@@ -97,6 +98,7 @@ class Roleplay:
             'compaction':{'state':'idle','model':chat['profile']['memory_model'],'error':''}}
 
     def save(self,identity):
+        if identity not in self.chats or identity in self.deleting:return
         self.store.save(self.chats[identity])
         path=self.path(identity);temporary=path.with_suffix('.tmp')
         temporary.write_text(json.dumps(self.memories[identity],ensure_ascii=False,indent=2),encoding='utf-8')
@@ -148,19 +150,23 @@ class Roleplay:
             'step':preview['step'],'total':preview['total']} if preview and job['active'] else None
         with self.lock:
             identity=data.get('id')
+            missing=bool(identity and (identity not in self.chats or identity in self.deleting))
+            if missing:identity=None
             if identity and data.get('client'):self.touch(identity,data['client'])
             chat=copy.deepcopy(self.get(identity)) if identity else None
             items=[{'id':row['id'],'title':row['title'],'updated_at':row['updated_at'],
                 'preview':next((m['content'][:100] for m in reversed(row['messages']) if m['content']),row['profile']['scenario'][:100]),
                 'memory_state':self.memories[row['id']]['compaction']['state']}
-                for row in sorted(self.chats.values(),key=lambda row:row['updated_at'],reverse=True)]
+                for row in sorted(self.chats.values(),key=lambda row:row['updated_at'],reverse=True) if row['id'] not in self.deleting]
             return {'chats':items,'chat':chat,'memory':copy.deepcopy(self.memories.get(identity)),
                 'job':{'active':job['active'],'id':job['id'],'description':job['description'],'progress':job['progress'],'preview':live},
-                'models':self.context.models.snapshot()}
+                'models':self.context.models.snapshot(),'missing':missing}
 
     def close(self,data):
         identity=data.get('id')
         with self.lock:
+            self.path(identity)
+            if identity not in self.chats or identity in self.deleting:return {'closed':True}
             self.get(identity)
             self.leases.get(identity,{}).pop(data.get('client'),None)
             if len(self.chats[identity]['messages'])>self.memories[identity]['through'] and self.memories[identity]['compaction']['state'] not in ACTIVE:
@@ -168,6 +174,23 @@ class Roleplay:
                 self.save(identity)
         self.queue_memory(identity)
         return {'closed':True}
+
+    def delete(self,data):
+        identity=data.get('id')
+        with self.context.jobs.lock,self.lock:
+            chat=self.get(identity);self.deleting.add(identity)
+            job_ids={chat.get('reply_job'),self.memories[identity]['compaction'].get('job_id')}
+            job_ids.update(r.get('job_id') for m in chat['messages'] for r in m.get('requests',[]))
+            worker=cancel_chat_jobs(self.context.jobs,job_ids)
+        try:
+            wait_for_chat_jobs(worker)
+            with self.context.jobs.lock,self.lock:
+                count=ChatAssets(self.context.root,self.context.outputs,'roleplay:'+identity).delete(chat,self.context.jobs,job_ids)
+                self.store.delete(identity)
+                self.chats.pop(identity);self.memories.pop(identity);self.leases.pop(identity,None)
+                return {'deleted':True,'images_deleted':count}
+        finally:
+            with self.lock:self.deleting.discard(identity)
 
     def update(self,data):
         profile=self.profile(data);identity=data.get('id')
@@ -241,8 +264,13 @@ class Roleplay:
         return {'queued':True}
 
     def queue_image(self,identity,answer,profile,request):
+        with self.context.jobs.lock:
+            return self._queue_image_locked(identity,answer,profile,request)
+
+    def _queue_image_locked(self,identity,answer,profile,request):
         token=uuid.uuid4().hex
         with self.lock:
+            self.get(identity)
             item=dict(request,id=token,status='queued');answer['requests'].append(item);self.save(identity)
         def cancelled():
             with self.lock:item['status']='cancelled';self.save(identity)
@@ -263,6 +291,7 @@ class Roleplay:
 
     def queue_memory(self,identity):
         with self.context.jobs.lock,self.lock:
+            if identity not in self.chats or identity in self.deleting:return
             chat=self.get(identity);memory=self.memories[identity]
             if not self.context.enabled():return
             if self.opened(identity) or len(chat['messages'])<=memory['through'] or memory['compaction']['state'] in ACTIVE:return
@@ -327,6 +356,7 @@ class Roleplay:
 
     def call(self,action,data):
         if action=='new':return self.new(data)
+        if action=='delete':return self.delete(data)
         if action=='state':return self.state(data)
         if action=='open':
             with self.lock:self.touch(data.get('id'),data.get('client'))

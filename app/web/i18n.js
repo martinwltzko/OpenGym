@@ -572,7 +572,7 @@ Stimmenprofil gespeichert. Die eigene Hörprobe wird jetzt erzeugt.|Stimmenprofi
         [/^(\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?) GB$/, m => en ? key : `${m[1].replace('.', ',')} / ${m[2].replace('.', ',')} GB`],
         [/^(\d+) Figuren · (\d+) Einträge$/, m => en ? `${m[1]} characters · ${m[2]} entries` : key],
         [/^(\d+) WAVs · (\d+) neu · (\d+) wiederverwendet · (\d+) manuell( · Start in 4 Sekunden)?$/, m => en ? `${m[1]} WAVs · ${m[2]} new · ${m[3]} reused · ${m[4]} manual${m[5] ? ' · Starting in 4 seconds' : ''}` : key],
-        [/^„(.*)“ und der Verlauf werden gelöscht\. Eine laufende Antwort in diesem Gespräch wird gestoppt\.$/, m => en ? `“${m[1]}” and its history will be deleted. Any reply running in this conversation will stop.` : key],
+        [/^„(.*)“, der Verlauf und alle in diesem Gespräch erzeugten Bilder werden dauerhaft vom Datenträger gelöscht, auch aus Spaces\. Laufende Aufgaben dieses Gesprächs werden gestoppt\.$/, m => en ? `“${m[1]}”, its history and every image generated in this conversation will be permanently deleted from disk, including Spaces. This conversation's running tasks will stop.` : key],
         [/^„(.*)“ wird aufgelöst\. Alle Aufnahmen bleiben erhalten und erscheinen wieder einzeln\.$/, m => en ? `“${m[1]}” will be dissolved. All recordings are kept and shown individually.` : key],
         [/^„(.*)“ wird aufgelöst\. Alle Bilder bleiben erhalten und erscheinen wieder einzeln in der Gesamtansicht\.$/, m => en ? `“${m[1]}” will be dissolved. All images are kept and shown individually in Spaces.` : key],
         [/^„(.*)“ und der Coding-Verlauf werden aus OpenGym entfernt\.$/, m => en ? `“${m[1]}” and its coding history will be removed from OpenGym.` : key],

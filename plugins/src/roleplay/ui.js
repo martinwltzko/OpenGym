@@ -1,7 +1,7 @@
 /* Plugin-owned state and forms; the host owns the conversation viewport and jobs. */
 (() => {
   'use strict';
-  let ui,b,screen,thread,preferences,memoryDialog,current=null,latest=null,visible=false,polling=false,formId=null,listSignature='',messageSignature='';
+  let ui,b,screen,thread,preferences,memoryDialog,deleteDialog,current=null,latest=null,visible=false,polling=false,formId=null,deleting=null,swipe=null,suppressClick=0,listSignature='',messageSignature='';
   const client=crypto.randomUUID();
   const en=()=>document.documentElement.lang==='en';
   const t=(de,english)=>en()?english:de;
@@ -13,13 +13,13 @@
     empty:['Noch keine Rollenspiele','No roleplays yet'],message:['Nachricht schreiben …','Write a message …'],send:['Nachricht senden','Send message'],back:['Zurück zur Übersicht','Back to conversations'],
     stop:['Stoppen','Stop'],download:['JSON herunterladen','Download JSON'],inspect:['Gedächtnis ansehen','View memory'],compact:['Schließen & komprimieren','Close & compact'],
     note:['Beim Verlassen wird das Gedächtnis komprimiert. Der Verlauf bleibt erhalten.','Leaving compacts the memory. The full transcript is kept.'],
-    noMemory:['Noch keine komprimierten Erinnerungen.','No compacted memory yet.']};
+    noMemory:['Noch keine komprimierten Erinnerungen.','No compacted memory yet.'],remove:['Rollenspiel löschen','Delete roleplay'],cancel:['Abbrechen','Cancel'],deleted:['Rollenspiel gelöscht.','Roleplay deleted.']};
   const w=key=>words[key][en()?1:0];
   const label=key=>`<span data-rp-copy="${key}">${w(key)}</span>`;
   const stateName=state=>({idle:t('Bereit','Ready'),pending:t('Nach dem Schließen','After closing'),queued:t('Eingereiht','Queued'),running:t('Wird komprimiert …','Compacting …'),
     complete:t('Gespeichert','Saved'),failed:t('Fehlgeschlagen','Failed'),cancelled:t('Abgebrochen','Cancelled'),interrupted:t('Unterbrochen','Interrupted')})[state]||state;
   function language(){
-    for(const root of [ui,preferences,memoryDialog])root?.querySelectorAll('[data-rp-copy]').forEach(node=>node.textContent=w(node.dataset.rpCopy));
+    for(const root of [ui,preferences,memoryDialog,deleteDialog])root?.querySelectorAll('[data-rp-copy]').forEach(node=>node.textContent=w(node.dataset.rpCopy));
     if(thread){thread.querySelector('textarea').placeholder=w('message');thread.querySelector('.thread-back').setAttribute('aria-label',w('back'));}
     messageSignature='';listSignature='';if(latest)render(latest);
   }
@@ -42,8 +42,15 @@
     form.elements.max_tokens.value=profile.max_tokens||512;
     form.elements.image_quality.value=profile.image_quality||'standard';
     form.elements.images.checked=profile.images!==false;
-    selectors(profile);preferences.querySelector('[data-rp-memory]').hidden=!identity;
+    selectors(profile);preferences.querySelector('[data-rp-memory]').hidden=!identity;preferences.querySelector('[data-rp-delete]').hidden=!identity;
     preferences.showModal();
+  }
+  function confirmDelete(identity){
+    const chat=latest?.chats.find(c=>c.id===identity);if(!chat)return;
+    deleting=identity;
+    deleteDialog.querySelector('p').textContent=t(`„${chat.title}“, der Verlauf, das Gedächtnis und alle in diesem Gespräch erzeugten Bilder werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`,
+      `“${chat.title}”, its history, memory and every image generated in this conversation will be permanently deleted from disk, including Spaces. This conversation's running tasks will stop.`);
+    deleteDialog.showModal();
   }
   function closeCurrent(){
     if(!current)return;
@@ -62,7 +69,7 @@
     const signature=JSON.stringify(data.chats);
     if(signature!==listSignature){
       listSignature=signature;
-      q('.rp-list').innerHTML=data.chats.length?data.chats.map(chat=>`<button class="conversation-row" data-rp-open="${chat.id}"><span class="avatar">${b.icon('chat')}</span><span class="conversation-copy"><strong translate="no">${b.escape(chat.title)}</strong><span translate="no">${b.escape(chat.preview)}</span></span><span class="rp-list-state">${stateName(chat.memory_state)}</span></button>`).join(''):`<div class="empty"><h3>${w('empty')}</h3></div>`;
+      q('.rp-list').innerHTML=data.chats.length?data.chats.map(chat=>`<div class="conversation-item"><button class="conversation-delete" data-rp-delete="${chat.id}" aria-label="${w('remove')}: ${b.escape(chat.title)}">${b.icon('trash')}</button><button class="conversation-row" data-rp-open="${chat.id}"><span class="avatar">${b.icon('chat')}</span><span class="conversation-copy"><strong translate="no">${b.escape(chat.title)}</strong><span translate="no">${b.escape(chat.preview)}</span></span><span class="rp-list-state">${stateName(chat.memory_state)}</span></button></div>`).join(''):`<div class="empty"><h3>${w('empty')}</h3></div>`;
     }
     if(!current||data.chat?.id!==current)return;
     const chat=data.chat,memory=data.memory;
@@ -99,7 +106,7 @@
     const identity=current;
     try{
       const data=await b.api('state',identity?{id:identity,client}:{});
-      if(current===identity)render(data);
+      if(current===identity){if(data.missing&&current){screen.close();closeCurrent();}render(data);}
     }catch(error){if(visible)b.toast(error.message)}finally{polling=false}
   }
   function showMemory(openDialog=true){
@@ -125,12 +132,31 @@
       const quality=document.createElement('label');quality.innerHTML=`${label('quality')}<select name="image_quality"><option value="standard" data-rp-copy="standard">${w('standard')}</option><option value="compact" data-rp-copy="compactImage">${w('compactImage')}</option><option value="draft" data-rp-copy="draftImage">${w('draftImage')}</option></select>`;
       preferences.querySelector('[name="image_model"]').closest('label').after(quality);
       memoryDialog.innerHTML=`<div class="dialog-heading"><h2>${label('memory')}</h2><button class="icon-button" data-rp-dismiss aria-label="${w('close')}">${b.icon('close')}</button></div><div class="thread-preferences-body"><p class="rp-memory-status"></p><div class="rp-memory-summary" translate="no"></div><code class="rp-memory-path" translate="no"></code><details><summary>JSON</summary><pre translate="no"></pre></details><div class="rp-form-actions"><a class="secondary" download>${label('download')}</a><button class="primary" data-rp-compact>${label('compact')}</button></div></div>`;
-      document.body.append(preferences,memoryDialog);
+      const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.dataset.rpDelete='';remove.innerHTML=label('remove');
+      preferences.querySelector('form').append(remove);remove.onclick=()=>confirmDelete(formId);
+      deleteDialog=document.createElement('dialog');deleteDialog.id='roleplay-delete';deleteDialog.className='sheet confirm-dialog';
+      deleteDialog.innerHTML=`<h2>${label('remove')}</h2><p></p><div class="confirm-actions"><button class="secondary" data-rp-cancel-delete>${label('cancel')}</button><button class="danger" data-rp-confirm-delete>${label('remove')}</button></div>`;
+      document.body.append(preferences,memoryDialog,deleteDialog);
+      deleteDialog.querySelector('[data-rp-cancel-delete]').onclick=()=>deleteDialog.close();
+      deleteDialog.addEventListener('close',()=>{deleting=null;q('.rp-list').querySelectorAll('.conversation-row').forEach(row=>row.style.transform='')});
+      deleteDialog.querySelector('[data-rp-confirm-delete]').onclick=()=>b.action(async()=>{
+        const identity=deleting,button=deleteDialog.querySelector('[data-rp-confirm-delete]');button.disabled=true;
+        try{await b.api('delete',{id:identity});if(current===identity){screen.close();closeCurrent();}deleteDialog.close();listSignature='';await refresh();b.toast(w('deleted'));}finally{button.disabled=false}
+      });
       screen=b.conversation({thread,header:thread.querySelector('.dm-header'),back:thread.querySelector('.thread-back'),input:thread.querySelector('textarea'),messages:thread.querySelector('.messages'),settings:preferences,label:w('title'),onClose:closeCurrent});
       thread.querySelector('.thread-back').onclick=()=>screen.close();
       thread.querySelector('.thread-title-button').onclick=()=>edit(current);
       q('[data-rp-new]').onclick=()=>edit();
-      q('.rp-list').onclick=e=>{const row=e.target.closest('[data-rp-open]');if(row)b.action(()=>open(row.dataset.rpOpen))};
+      q('.rp-list').onclick=e=>{if(Date.now()<suppressClick)return;const remove=e.target.closest('[data-rp-delete]');if(remove){confirmDelete(remove.dataset.rpDelete);return;}const row=e.target.closest('[data-rp-open]');if(row)b.action(()=>open(row.dataset.rpOpen))};
+      q('.rp-list').addEventListener('pointerdown',e=>{const row=e.target.closest('[data-rp-open]');if(row&&e.pointerType!=='mouse')swipe={row,x:e.clientX,y:e.clientY,dx:0,horizontal:false};});
+      q('.rp-list').addEventListener('pointermove',e=>{
+        if(!swipe)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+        if(!swipe.horizontal&&Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx)){swipe=null;return;}
+        if(Math.abs(dx)>14&&Math.abs(dx)>Math.abs(dy)*1.3)swipe.horizontal=true;
+        if(swipe.horizontal){swipe.dx=Math.max(-110,Math.min(0,dx));swipe.row.style.transform=`translateX(${swipe.dx}px)`;}
+      });
+      q('.rp-list').addEventListener('pointerup',()=>{if(!swipe)return;if(swipe.horizontal)suppressClick=Date.now()+500;if(swipe.dx< -70)confirmDelete(swipe.row.dataset.rpOpen);else swipe.row.style.transform='';swipe=null;});
+      q('.rp-list').addEventListener('pointercancel',()=>{if(swipe)swipe.row.style.transform='';swipe=null;});
       for(const root of [thread,preferences])root.querySelector('[data-rp-memory]').onclick=()=>showMemory();
       for(const dialog of [preferences,memoryDialog])dialog.querySelector('[data-rp-dismiss]').onclick=()=>dialog.close();
       preferences.querySelector('form').onsubmit=e=>{e.preventDefault();b.action(async()=>{

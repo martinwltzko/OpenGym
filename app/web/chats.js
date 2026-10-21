@@ -113,7 +113,7 @@ function confirmDeleteChat(identity) {
   const conversation = S.state?.chat.conversations.find(c => c.id === identity);
   if (!conversation) return;
   deletingChat = identity;
-  $('#delete-chat-description').textContent = `„${conversation.title === 'New conversation' ? 'Neues Gespräch' : conversation.title}“ und der Verlauf werden gelöscht. Eine laufende Antwort in diesem Gespräch wird gestoppt.`;
+  $('#delete-chat-description').textContent = `„${conversation.title === 'New conversation' ? 'Neues Gespräch' : conversation.title}“, der Verlauf und alle in diesem Gespräch erzeugten Bilder werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`;
   deleteDialog.showModal();
 }
 threadDelete.onclick = () => confirmDeleteChat(S.state.chat.current);

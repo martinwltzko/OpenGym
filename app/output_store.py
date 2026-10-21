@@ -28,14 +28,19 @@ def image_record(model, parameters, workflow=None, **extra):
     return record
 
 
-def publish_image(source, model, parameters, workflow=None):
+def publish_image(source, model, parameters, workflow=None, owner=None):
     """Publish the .meta first; the gallery sees only a complete PNG/.meta pair."""
     from PIL import Image, PngImagePlugin
     folder = model_directory(model)
     stem = f"{datetime.now():%Y%m%d-%H%M%S}_{uuid.uuid4().hex[:12]}"
+    if owner:
+        from app.chat_assets import ChatAssets
+        owner=ChatAssets.owner(owner['scope'],owner['token'])
+        stem=f"{datetime.now():%Y%m%d-%H%M%S}_{owner['token']}_{uuid.uuid4().hex[:12]}"
     image_path, meta_path = folder / f"{stem}.png", folder / f"{stem}.meta"
     temporary_image, temporary_meta = folder / f".{stem}.png.tmp", folder / f".{stem}.meta.tmp"
     record = image_record(model, parameters, workflow)
+    if owner:record['owner']=owner
     text = json.dumps(record, ensure_ascii=False, indent=2)
     try:
         with Image.open(source) as original:

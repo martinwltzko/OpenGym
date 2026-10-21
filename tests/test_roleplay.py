@@ -44,7 +44,7 @@ class Roleplays(unittest.TestCase):
         self.engine=Engine();self.tasks=Tasks();self.jobs=StudioJobs(root/'job.json')
         models=SimpleNamespace(snapshot=lambda:{'defaults':{'chat':'story','orchestration':'helper','text_to_image':'picture'},
             'providers':[]},engine=lambda role,identity:self.engine,spec=lambda role,identity:{'id':identity})
-        self.context=SimpleNamespace(data=data,outputs=outputs,models=models,jobs=self.jobs,tasks=self.tasks,
+        self.context=SimpleNamespace(root=root,data=data,outputs=outputs,models=models,jobs=self.jobs,tasks=self.tasks,
             prepare=lambda engine:None,enabled=lambda:True)
         self.service=module.Roleplay(self.context,start=False)
         self.identity=self.service.new({'title':'Die Bibliothek','scenario':'Mira bewacht eine Bibliothek.','images':False})['id']
@@ -162,6 +162,22 @@ class Roleplays(unittest.TestCase):
             self.assertNotIn('image_path',state['job']['preview'])
             self.assertEqual(state['chat']['profile']['image_quality'],'standard')
             with self.assertRaises(ValueError):service.profile(dict(state['chat']['profile'],image_quality='unbounded'))
+
+    def test_delete_cancels_queued_memory_removes_json_and_syncs_other_devices(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service=self.setup_service(Path(directory));identity=self.identity
+            service.send({'id':identity,'message':'Hallo.'});self.finish_jobs()
+            gate=threading.Event();self.jobs.start('other','busy',0,lambda job:gate.wait(2),lambda:None)
+            try:
+                service.close({'id':identity,'client':'phone-123456'})
+                self.assertEqual(len(self.jobs.snapshot()['queue']),1)
+                self.assertTrue(service.call('delete',{'id':identity})['deleted'])
+                self.assertFalse(service.path(identity).exists());self.assertNotIn(identity,service.store.load())
+                self.assertEqual(self.jobs.snapshot()['queue'],[]);self.assertFalse(self.jobs.cancelled.is_set())
+                state=service.state({'id':identity,'client':'desktop-1234'})
+                self.assertTrue(state['missing']);self.assertIsNone(state['chat'])
+                self.assertTrue(service.close({'id':identity,'client':'phone-123456'})['closed'])
+            finally:gate.set();self.finish_jobs()
 
 
 class RequestTools(unittest.TestCase):

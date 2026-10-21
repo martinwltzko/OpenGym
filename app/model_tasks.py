@@ -118,11 +118,16 @@ class ModelTasks:
             'cfg':3.0,'seed':int(uuid.uuid4().hex[:8],16),'num_images':1,'offload':'sequential'}
         engine.validate(request); self.context.prepare(engine)
         try:
-            paths,metadata,message=engine.generate(request,job.report,preview=job.preview)
-            job.check()
+            from app.chat_assets import ChatAssets
+            owner=ChatAssets.owner(group[0],token) if group else None
+            generate=getattr(engine,'generate_owned',None) if owner else None
+            if generate:paths,metadata,message=generate(request,job.report,preview=job.preview,owner=owner)
+            else:paths,metadata,message=engine.generate(request,job.report,preview=job.preview)
             source=Path(paths[0]).resolve(); outputs=(self.context.root/'outputs').resolve()
             if not source.is_relative_to(outputs) or source.suffix.lower()!='.png' or not source.is_file():
                 raise ValueError('Ungültige Bildausgabe.')
+            if group:self.group_images(group[0],group[1],[{'asset':source.relative_to(outputs).as_posix()}])
+            job.check()
             target=(self.context.outputs/(token+'.png')).resolve()
             if target.parent!=self.context.outputs.resolve(): raise ValueError('Ungültige Ausgabe-ID.')
             # Keep the model original available in Spaces; the chat owns its export copy.
@@ -132,7 +137,6 @@ class ModelTasks:
                 'parameters':request,'quality':quality}
             target.with_suffix('.meta').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
             asset=source.relative_to(outputs).as_posix()
-            if group:self.group_images(group[0],group[1],[{'asset':asset}])
             job.publish(self.context.id, [str(target)], [str(target),str(target.with_suffix('.meta'))],message,request['seed'])
             prefix=getattr(self.context,'media_prefix','/api/media/plugins/'+self.context.id+'/')
             return {'url':prefix+target.name,'prompt':prompt,'asset':asset}

@@ -251,3 +251,11 @@ manuelles Verschieben, Umbenennen und Auflösen wird respektiert; ein Neustart g
 bearbeitete Bilder nicht erneut. Die Ausgabeordner bleiben dabei flach.
 Komprimierte Modell-Erinnerungen können Details verlieren; der ursprüngliche SQLite-Verlauf wird dafür
 nicht gekürzt.
+
+Normale Chats und Rollenspiele lassen sich nach einer Bestätigung löschen, mobil auch durch Wischen
+nach links. Dabei werden der SQLite-Verlauf, das Rollenspiel-Gedächtnis, alle zugehörigen Bildoriginale
+in Spaces, Chat-Kopien, Metadaten, Thumbnails und Vorschau-Dateien vom Datenträger entfernt. Auch
+nachträglich verschobene Chatbilder bleiben ihrem Gespräch zugeordnet. Andere Bilder in derselben
+Gruppe bleiben erhalten. Eigene wartende Aufgaben werden entfernt, laufende Aufgaben zuerst
+gestoppt; ein später Callback darf keinen gelöschten Chat wieder anlegen. Andere Geräte kehren bei
+einem gelöschten Rollenspiel zur Übersicht zurück. Das Schließen allein löscht weiterhin nichts.
