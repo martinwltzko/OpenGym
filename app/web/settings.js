@@ -23,6 +23,49 @@ $('#settings-plugins').onchange=e=>{const toggle=e.target.closest('[data-plugin-
 const addModelDialog=document.createElement('dialog');addModelDialog.id='add-local-model-dialog';addModelDialog.className='sheet settings-add-dialog';
 addModelDialog.innerHTML=`<div class="dialog-heading"><h2>Lokales Modell hinzufügen</h2><button class="icon-button" data-close="add-local-model-dialog" aria-label="Schließen">${icon('close')}</button></div><form id="add-local-model-form" class="settings-form"><label>Name<input id="local-model-label" required maxlength="80" placeholder="Mein Modell"></label><label>Kompatibler Adapter<select id="local-model-template"></select></label><label>Modellpfad in OpenWeights<input id="local-model-path" required placeholder="Zum Beispiel models/Qwen/mein-modell.gguf"></label><button type="button" class="secondary" id="local-model-browse">${icon('folder')}Ordner durchsuchen</button><div id="local-qwen-files" hidden><label>DiT-Dateiname<input id="local-model-dit" placeholder="modell.safetensors"></label><label>Textencoder-Dateiname<input id="local-model-encoder" placeholder="encoder.safetensors"></label><label>VAE-Dateiname<input id="local-model-vae" placeholder="vae.safetensors"></label></div><p class="settings-help">GGUF: einzelne Datei. MOSS, Stable Audio, ACE-Step und TTS: Modellverzeichnis. Gewichte bleiben lokal.</p><button class="primary wide" id="local-model-save">Modell prüfen und hinzufügen</button></form>`;
 document.body.append(addModelDialog);
+const colibriOptions=document.createElement('div');colibriOptions.id='local-colibri-options';colibriOptions.hidden=true;
+colibriOptions.innerHTML='<p class="settings-help">Colibri liest vorhandene Safetensors direkt. Externe lokale Laufwerke sind erlaubt; es werden keine Gewichte verschoben oder heruntergeladen.</p><div class="field-row"><label>RAM-Budget · GB<input id="local-colibri-ram" type="number" min="4" max="256" value="24"></label><label>Kontext · Tokens<input id="local-colibri-context" type="number" min="512" max="32768" step="512" value="4096"></label></div><label>CPU-Threads<input id="local-colibri-threads" type="number" min="1" max="64" value="8"></label>';
+$('#local-qwen-files').after(colibriOptions);
+const colibriPanel=document.createElement('section');colibriPanel.className='settings-colibri';
+colibriPanel.innerHTML='<div class="settings-section-heading"><h3>Colibri</h3><button class="secondary compact" id="colibri-install-runtime">Runtime installieren</button></div><div id="colibri-models"></div>';
+$('#settings-installed').after(colibriPanel);
+function localModelForm(identity=null){
+  const options=MS.data?.models.providers.filter(p=>!p.custom)||[];
+  $('#local-model-template').innerHTML=options.map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
+  if(identity)$('#local-model-template').value=identity;
+  $('#local-model-label').value=identity?options.find(p=>p.id===identity)?.label||'':'';
+  $('#local-model-path').value='';syncLocalModelOptions();addModelDialog.showModal();
+}
+function syncLocalModelOptions(){
+  const identity=$('#local-model-template').value,colibri=identity.includes('colibri');
+  $('#local-qwen-files').hidden=identity!=='qwen-image';colibriOptions.hidden=!colibri;
+  $('#local-model-path').placeholder=colibri?'E:/Models/DeepSeek-V4-Flash-0731':'models/Qwen/mein-modell.gguf';
+  $('#local-model-path').closest('label').firstChild.textContent=colibri?'Modellordner':'Modellpfad in OpenWeights';
+  $('#local-colibri-ram').value=identity==='laya-colibri'?4:24;
+}
+function renderColibri(data){
+  const records=data.colibri_tests||{};
+  const providers=data.models.providers.filter(p=>p.colibri&&(p.colibri.received_bytes>0||records[p.id]));
+  $('#colibri-models').innerHTML=providers.map(p=>{
+    const s=p.colibri,test=records[p.id],busy=['queued','running'].includes(test?.status);
+    const progress=100*s.received_bytes/Math.max(1,s.total_bytes);
+    const state=s.installed?'Bereit':!s.weights_ready?'Download unvollständig':!s.runtime_ready?'Runtime fehlt':'Modellkonfiguration prüfen';
+    const result=test?(test.status==='completed'?`${test.passed?'Test bestanden':'Antwort prüfen'} · ${Number(test.seconds).toLocaleString(window.OpenGymI18n?.locale||'de-DE')} s`:
+      ({queued:'Test eingereiht',running:'Test läuft …',failed:'Test fehlgeschlagen',cancelled:'Test abgebrochen',interrupted:'Test unterbrochen'}[test.status]||test.status)):'';
+    const detail=test?.result?.answers?.department?.choice||test?.result?.text||test?.error||'';
+    return `<article class="colibri-model"><div class="colibri-model-heading"><strong>${esc(p.label)}</strong><span>${esc(state)}</span></div><code translate="no">${esc(s.path)}</code>${!s.weights_ready?`<progress max="100" value="${progress}" aria-label="Download"></progress><small>${(s.received_bytes/1e9).toFixed(1)} / ${(s.total_bytes/1e9).toFixed(1)} GB · ${s.complete_files}/${s.total_files}</small>`:`<small>RAM ${s.ram_gb} GB${s.family!=='laya'?` · ${s.context_size} Tokens`:' · CPU'}</small>`}${test?`<p class="colibri-test-result" role="status"><span>${esc(result)}</span>${detail?`<small translate="no">${esc(detail)}</small>`:''}</p>`:''}<div class="colibri-actions"><button class="secondary compact" data-colibri-test="${esc(p.id)}" ${!p.installed||busy?'disabled':''}>Funktionstest</button>${busy&&test.job_id?`<button class="text-button" data-colibri-stop="${esc(test.job_id)}">Stoppen</button>`:''}${p.custom?`<button class="text-button" data-colibri-remove="${esc(p.id)}">Verknüpfung entfernen</button>`:''}</div></article>`;
+  }).join('')||'<p class="settings-help">Modellordner verknüpfen oder Laya aus dem Katalog installieren.</p>';
+  const runtimeReady=data.models.providers.some(p=>p.colibri?.runtime_ready);
+  $('#colibri-install-runtime').hidden=runtimeReady;
+  $('#colibri-install-runtime').disabled=data.install_queue.some(q=>q.model==='colibri-runtime'&&['queued','waiting','running'].includes(q.status));
+}
+$('#colibri-install-runtime').onclick=()=>action(async()=>{await api('settings/install',{id:'colibri-runtime'});await loadSettings(true);toast('Colibri-Installation eingereiht · 5 Mbit/s.');});
+colibriPanel.onclick=e=>{
+  const test=e.target.closest('[data-colibri-test]'),stop=e.target.closest('[data-colibri-stop]'),remove=e.target.closest('[data-colibri-remove]');
+  if(test)action(async()=>{test.disabled=true;await api('models/colibri/test',{id:test.dataset.colibriTest});await loadSettings(true)});
+  if(stop)action(async()=>{await api('cancel',{id:stop.dataset.colibriStop});await loadSettings(true)});
+  if(remove)action(async()=>{await api('settings/models/remove',{id:remove.dataset.colibriRemove});await loadSettings(true)});
+};
 // The previous inline management card is replaced by the dedicated settings panel.
 document.querySelector('.audio-model-settings')?.remove();
 
@@ -82,7 +125,8 @@ function renderSettings(){
     const resident=helper?`<small><span>${helper.loaded?'Dauerhaft im RAM':'Hilfsmodell wird bei Bedarf geladen'}</span>${helper.loaded?` · CPU · ${ram} GB`:''}</small>`:'';
     return `<div class="settings-model-row"><span class="settings-model-dot"></span><div><strong>${esc(p.label)}</strong><small>${p.capabilities.map(r=>`<span>${esc(r==='chat'&&p.apps?.includes('dms')&&!p.apps.includes('coding')?'Chat':modelRoleLabels[r]||r)}</span>`).join(' · ')}</small>${resident}</div>${p.custom?`<button class="icon-button" data-remove-model="${esc(p.id)}" aria-label="Modell aus Auswahl entfernen">${icon('trash')}</button>`:''}</div>`;
   }).join('')||'<p class="settings-help">Noch keine Modellgewichte installiert.</p>';
-  $('#settings-catalog').innerHTML=data.catalog.map(p=>{const queued=data.install_queue.some(q=>q.model===p.id&&['queued','waiting','running'].includes(q.status));return `<article class="settings-catalog-card"><strong>${esc(p.label)}</strong><p>${p.size_gb.toFixed(1)} GB Gewichte${p.gated?' · Hugging Face':''}</p>${p.note?`<small>${esc(p.note)}</small>`:''}<div><button class="${p.installed?'secondary':'primary'} compact" data-install-model="${esc(p.id)}" ${p.installed||queued?'disabled':''}>${p.installed?'Installiert':queued?'Eingereiht':'Installieren'}</button>${p.gated?`<a href="${esc(p.gated)}" target="_blank" rel="noopener">Modellfreigabe ↗</a>`:''}</div></article>`}).join('');
+  renderColibri(data);
+  $('#settings-catalog').innerHTML=data.catalog.map(p=>{const queued=data.install_queue.some(q=>q.model===p.id&&['queued','waiting','running'].includes(q.status));return `<article class="settings-catalog-card"><strong>${esc(p.label)}</strong><p>${p.size_gb.toFixed(1)} GB Gewichte${p.gated?' · Hugging Face':''}</p>${p.note?`<small>${esc(p.note)}</small>`:''}<div><button class="${p.installed?'secondary':'primary'} compact" ${p.external?'data-link-colibri':'data-install-model'}="${esc(p.id)}" ${!p.external&&(p.installed||queued)?'disabled':''}>${p.external?'Ordner verknüpfen':p.installed?'Installiert':queued?'Eingereiht':'Installieren'}</button>${p.gated?`<a href="${esc(p.gated)}" target="_blank" rel="noopener">Modellfreigabe ↗</a>`:''}</div></article>`}).join('');
   $('#settings-install-queue').innerHTML=data.install_queue.filter(q=>q.status!=='completed').map(q=>`<p class="settings-help">${esc(data.catalog.find(p=>p.id===q.model)?.label||q.model)} · ${esc({queued:'Wartet',waiting:'Wartet auf den laufenden Download',running:'Wird installiert',failed:'Fehlgeschlagen'}[q.status]||q.status)}${q.error?' · '+esc(q.error):''}</p>`).join('');
   const configured=data.credentials.some(c=>c.id==='huggingface'&&c.configured);
   $('#settings-hf-status').textContent=configured?'Token hinterlegt':'Kein Token hinterlegt';
@@ -100,7 +144,7 @@ settingsDesktopButton.onclick=settingsButton.onclick;
 $('.settings-tabs').onclick=e=>{const button=e.target.closest('[data-settings-view]');if(!button)return;document.querySelectorAll('[data-settings-view]').forEach(b=>b.classList.toggle('selected',b===button));document.querySelectorAll('[data-settings-section]').forEach(s=>s.hidden=s.dataset.settingsSection!==button.dataset.settingsView)};
 $('#settings-defaults').onchange=e=>action(async()=>{const select=e.target.closest('[data-default-role]');if(select){await api('models/select',{role:select.dataset.defaultRole,model:select.value});await loadSettings(true);toast('Standard gespeichert. Deine App-Auswahl bleibt erhalten.')}});
 $('#settings-reload').onclick=()=>action(async()=>{await api('models/reload',{});MS.signature='';await loadSettings(true);toast('Konfiguration geladen.')});
-$('#settings-catalog').onclick=e=>{const button=e.target.closest('[data-install-model]');if(button)action(async()=>{button.disabled=true;await api('settings/install',{id:button.dataset.installModel});await loadSettings(true);toast('Installation eingereiht · maximal 8 MB/s.');})};
+$('#settings-catalog').onclick=e=>{const link=e.target.closest('[data-link-colibri]');if(link){localModelForm(link.dataset.linkColibri);return;}const button=e.target.closest('[data-install-model]');if(button)action(async()=>{button.disabled=true;await api('settings/install',{id:button.dataset.installModel});await loadSettings(true);toast(button.dataset.installModel==='laya-colibri'?'Colibri-Installation eingereiht · 5 Mbit/s.':'Installation eingereiht · maximal 8 MB/s.');})};
 $('#settings-installed').onclick=e=>{const button=e.target.closest('[data-remove-model]');if(button)action(async()=>{await api('settings/models/remove',{id:button.dataset.removeModel});await loadSettings(true);toast('Aus der Modellauswahl entfernt. Die Gewichte bleiben gespeichert.');})};
 $('#settings-key-form').onsubmit=e=>{e.preventDefault();action(async()=>{const button=$('#settings-save-key');button.disabled=true;try{await api('settings/credential',{id:'huggingface',value:$('#settings-hf-token').value});$('#settings-hf-token').value='';await loadSettings(true);toast('Zugang gespeichert.');}finally{button.disabled=false}})};
 $('#settings-tailscale-toggle').onchange=()=>action(async()=>{const toggle=$('#settings-tailscale-toggle'),enabled=toggle.checked;toggle.disabled=true;$('#settings-tailscale-status').textContent=enabled?'Wird verbunden …':'Wird ausgeschaltet …';try{await api('settings/tailscale',{enabled});toast(enabled?'Tailscale-Zugang eingerichtet.':'Handy-Zugang ausgeschaltet.');}finally{MS.signature='';await loadSettings(true);toggle.disabled=!MS.data?.tailscale.installed}});
@@ -108,14 +152,26 @@ const qrToggle=document.createElement('button');qrToggle.className='secondary';q
 const qrPanel=document.createElement('div');qrPanel.className='settings-qr';qrPanel.id='settings-qr';qrPanel.hidden=true;qrPanel.innerHTML='<img id="settings-qr-image" alt="QR-Code für den OpenGym-Handy-Zugang"><p>Handy mit demselben Tailnet verbinden und den Code scannen.</p>';
 $('.settings-switch-row').after(qrToggle,qrPanel);
 qrToggle.onclick=()=>{if(!MS.data?.tailscale.url){toast('Bitte zuerst den Tailscale-Zugang einschalten.');return;}qrPanel.hidden=!qrPanel.hidden;if(!qrPanel.hidden)$('#settings-qr-image').src='/phone-qr.png?v='+encodeURIComponent(MS.data.tailscale.url);qrToggle.textContent=qrPanel.hidden?'QR-Code fürs Handy anzeigen':'QR-Code ausblenden';};
-$('#settings-add-model').onclick=()=>{const options=MS.data?.models.providers.filter(p=>!p.custom)||[];$('#local-model-template').innerHTML=options.map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');addModelDialog.showModal()};
-$('#local-model-template').onchange=()=>{$('#local-qwen-files').hidden=$('#local-model-template').value!=='qwen-image'};
-$('#add-local-model-form').onsubmit=e=>{e.preventDefault();action(async()=>{const button=$('#local-model-save');button.disabled=true;try{await api('settings/models/add',{label:$('#local-model-label').value,template:$('#local-model-template').value,path:$('#local-model-path').value,model_files:{dit:$('#local-model-dit').value,encoder:$('#local-model-encoder').value,vae:$('#local-model-vae').value}});addModelDialog.close();await loadSettings(true);toast('Lokales Modell hinzugefügt.');}finally{button.disabled=false}})};
+$('#settings-add-model').onclick=()=>localModelForm();
+$('#local-model-template').onchange=syncLocalModelOptions;
+$('#add-local-model-form').onsubmit=e=>{e.preventDefault();action(async()=>{const button=$('#local-model-save');button.disabled=true;try{await api('settings/models/add',{label:$('#local-model-label').value,template:$('#local-model-template').value,path:$('#local-model-path').value,...(!colibriOptions.hidden?{ram_gb:Number($('#local-colibri-ram').value),context_size:Number($('#local-colibri-context').value),threads:Number($('#local-colibri-threads').value)}:{}),model_files:{dit:$('#local-model-dit').value,encoder:$('#local-model-encoder').value,vae:$('#local-model-vae').value}});addModelDialog.close();await loadSettings(true);toast('Lokales Modell hinzugefügt.');}finally{button.disabled=false}})};
 $('#local-model-browse').onclick=()=>action(async()=>{await openModelBrowser()});
 const modelBrowser=document.createElement('dialog');modelBrowser.className='sheet';modelBrowser.id='model-folder-dialog';
 modelBrowser.innerHTML=`<div class="dialog-heading"><h2>Modell auswählen</h2><button class="icon-button" data-close="model-folder-dialog" aria-label="Schließen">${icon('close')}</button></div><button id="model-folder-up" class="text-button">← Übergeordnet</button><p id="model-folder-path" class="settings-help"></p><div id="model-folder-entries" class="folder-entries"></div><button id="model-folder-use" class="primary wide">Diesen Ordner verwenden</button>`;document.body.append(modelBrowser);
 let modelBrowserPath='';
-async function openModelBrowser(path='models'){const data=await api('settings/browse'+(path?'?path='+encodeURIComponent(path):''));modelBrowserPath=data.path;$('#model-folder-path').textContent=data.path||'OpenWeights';$('#model-folder-up').disabled=!data.parent&&data.path==='';$('#model-folder-up').dataset.parent=data.parent||'';$('#model-folder-entries').innerHTML=data.entries.map(p=>`<button type="button" class="folder-entry" data-model-path="${esc(p.path)}" data-model-file="${!p.directory}">${icon(p.directory?'folder':'code')}<span>${esc(p.name)}</span></button>`).join('');if(!modelBrowser.open)modelBrowser.showModal()}
+async function openModelBrowser(path='models'){
+  const external=!colibriOptions.hidden;
+  if(external&&path==='models')path='';
+  const data=await api((external?'coding/directories':'settings/browse')+(path?'?path='+encodeURIComponent(path):''));
+  modelBrowserPath=data.path||'';
+  $('#model-folder-path').textContent=data.path||(external?'Dieser PC':'OpenWeights');
+  $('#model-folder-up').disabled=external?!data.path:!data.parent&&data.path==='';
+  $('#model-folder-up').dataset.parent=data.parent||'';
+  $('#model-folder-use').disabled=!modelBrowserPath;
+  const entries=external?(data.path?data.entries:[...(data.drives||[]),...(data.shortcuts||[])]).map(p=>({...p,directory:true})):data.entries;
+  $('#model-folder-entries').innerHTML=entries.map(p=>`<button type="button" class="folder-entry" data-model-path="${esc(p.path)}" data-model-file="${!p.directory}">${icon(p.directory?'folder':'code')}<span>${esc(p.name)}</span></button>`).join('');
+  if(!modelBrowser.open)modelBrowser.showModal();
+}
 $('#model-folder-entries').onclick=e=>{const button=e.target.closest('[data-model-path]');if(!button)return;if(button.dataset.modelFile==='true'){$('#local-model-path').value=button.dataset.modelPath;modelBrowser.close()}else action(()=>openModelBrowser(button.dataset.modelPath))};
 $('#model-folder-up').onclick=()=>action(()=>openModelBrowser($('#model-folder-up').dataset.parent));
 $('#model-folder-use').onclick=()=>{$('#local-model-path').value=modelBrowserPath;modelBrowser.close()};

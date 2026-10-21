@@ -58,7 +58,7 @@ async function loadAudio(){
     }
   }catch(e){if(['music','sound'].includes(S.tab))toast(e.message)}finally{A.loading=false}
 }
-const modelRoleLabels={text_to_image:'Bilder',image_edit:'Bildbearbeitung',chat:'Chat & Coding',orchestration:'Hilfsmodell',speech:'Stimme',sound_effects:'Soundeffekte',music:'Musik'};
+const modelRoleLabels={text_to_image:'Bilder',image_edit:'Bildbearbeitung',chat:'Chat & Coding',orchestration:'Hilfsmodell',speech:'Stimme',sound_effects:'Soundeffekte',music:'Musik',decision:'Entscheidungen'};
 async function loadModelBindings(){const data=await api('models');$('#model-bindings').innerHTML=Object.entries(data.defaults).map(([role,id])=>`<label class="field-row">${esc(modelRoleLabels[role]||role)}<select data-model-role="${esc(role)}">${data.providers.filter(p=>p.capabilities.includes(role)).map(p=>`<option value="${esc(p.id)}" ${id===p.id?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>`).join('')}
 $('#model-bindings').onchange=e=>action(async()=>{const select=e.target.closest('[data-model-role]');if(!select)return;try{await api('models/select',{role:select.dataset.modelRole,model:select.value});toast('Standardmodell gespeichert.');A.modelSignature='';await loadAudio()}finally{await loadModelBindings()}});
 $('#reload-models').onclick=()=>action(async()=>{await api('models/reload',{});A.modelSignature='';await Promise.all([loadModelBindings(),loadAudio()]);toast('Modellkonfiguration geladen.');});

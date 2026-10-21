@@ -57,6 +57,11 @@ def resident_text(spec):
     return ResidentTextEngine(**spec.get("settings", {}))
 
 
+def colibri(spec):
+    from app.models.colibri import ColibriEngine
+    return ColibriEngine(**spec.get('settings',{}))
+
+
 def qwen_tts(spec):
     from inference.TTS.engine import VoiceEngine
     return VoiceEngine(**spec.get("settings", {}))

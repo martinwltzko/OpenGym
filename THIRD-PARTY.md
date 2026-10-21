@@ -13,3 +13,9 @@ source revisions and archive checksums are recorded in `inference/Audio/*/source
 
 See the respective package README files and manifests for upstream sources and exact model revisions.
 OpenCode and llama.cpp use pinned official releases and verified archive checksums.
+
+Colibri uses the official JustVugg/colibri v2.0.0 release (Apache-2.0). Archive hashes are pinned in
+`inference/Colibri/install.py`; upstream runtime notices remain in its ignored local runtime folder.
+The optional official CUDA add-on includes NVIDIA runtime components under NVIDIA's redistribution terms.
+The Laya checkpoint is published by Convai Innovations under Apache-2.0. Its revision and weight hash,
+and the official DeepSeek V4 Flash file manifest, are recorded under `inference/Colibri/`.

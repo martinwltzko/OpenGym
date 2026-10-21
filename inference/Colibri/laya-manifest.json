@@ -1,0 +1,29 @@
+{
+  "model": "laya",
+  "repo": "convaiinnovations/laya",
+  "revision": "7b928d828b7b0e022f929d9bd2e44165aa270148",
+  "family": "laya",
+  "files": [
+    {
+      "path": "encoder/config.json",
+      "size": 2083
+    },
+    {
+      "path": "model.safetensors",
+      "size": 842609210,
+      "sha256": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c"
+    },
+    {
+      "path": "rl_agent_config.json",
+      "size": 745
+    },
+    {
+      "path": "tokenizer/tokenizer.json",
+      "size": 3583228
+    },
+    {
+      "path": "tokenizer/tokenizer_config.json",
+      "size": 308
+    }
+  ]
+}

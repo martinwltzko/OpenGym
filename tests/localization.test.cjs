@@ -32,3 +32,8 @@ test('batch status and technical progress are localised', () => {
   assert.equal(t('280 WAVs · 200 neu · 75 wiederverwendet · 5 manuell','en',true),'280 WAVs · 200 new · 75 reused · 5 manual');
   assert.equal(t('Image 1/4 · Loading model','de',true),'Bild 1/4 · Modell wird geladen');
 });
+test('Colibri checks and model loading are localised',()=>{
+  assert.equal(t('Test bestanden · 2,5 s','en',true),'Test passed · 2.5 s');
+  assert.equal(t('Colibri lädt Laya …','en',true),'Colibri is loading Laya …');
+  assert.equal(t('Funktionstest','en'),'Run test');
+});

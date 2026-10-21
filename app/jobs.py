@@ -183,6 +183,7 @@ class StudioJobs:
         phase = "completed"
         description = {"chat": "Antwort fertig.", "coding": "Coding-Auftrag abgeschlossen.",
                        "memory": "Erinnerungen gespeichert.",
+                       "decision": "Colibri-Test abgeschlossen.",
                        "audio": "Sprachausgabe fertig. WAV und Metadaten wurden gespeichert.",
                        "sound": "Audio fertig. WAV und Metadaten wurden gespeichert."}.get(
                            self.state.get("kind"), "Generation complete. Images are saved in Recent images.")

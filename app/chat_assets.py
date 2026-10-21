@@ -113,9 +113,10 @@ class ChatAssets:
         if jobs:
             removed={str(path.resolve()) for path in files}
             for model,result in list(jobs.state['results'].items()):
+                touched=any(str(Path(path).resolve()) in removed for key in ('images','files') for path in result.get(key,[]))
                 for key in ('images','files'):
                     result[key]=[path for path in result.get(key,[]) if str(Path(path).resolve()) not in removed]
-                if not result.get('images') and not result.get('files'):jobs.state['results'].pop(model)
+                if touched and not result.get('images') and not result.get('files'):jobs.state['results'].pop(model)
             if jobs.state['id'] in job_ids:
                 jobs.state.update(prompt='[Gelöschtes Gespräch]',preview=None)
             jobs._save()

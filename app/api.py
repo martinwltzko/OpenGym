@@ -163,6 +163,10 @@ def router(studio):
     def settings_install(data: dict = Body(...)):
         return invoke(lambda: studio.settings.install(data["id"]))
 
+    @api.post('/models/colibri/test')
+    def colibri_test(data: dict = Body(...)):
+        return invoke(lambda: studio.settings.colibri.submit(data['id']))
+
     @api.post("/settings/tailscale")
     def settings_tailscale(data: dict = Body(...)):
         return invoke(lambda: studio.settings.tailscale(data.get("enabled") is True))

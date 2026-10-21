@@ -32,6 +32,12 @@ Das Löschen eines normalen Chats oder Rollenspiels entfernt nach einer Bestäti
 in diesem Gespräch erzeugten Bilder vom Datenträger, einschließlich Spaces und Chat-Kopien.
 Bei Rollenspielen wird außerdem das JSON-Gedächtnis gelöscht. Eigene laufende Aufgaben werden gestoppt.
 
+**Colibri:** Unter **Einstellungen → Modelle** Laya als kleines lokales Entscheidungsmodell installieren
+oder einen vorhandenen DeepSeek-V4-Safetensors-Ordner verknüpfen. Auch externe lokale Laufwerke sind
+möglich. Downloads werden auf Vollständigkeit geprüft; unvollständige Gewichte werden nicht geladen.
+Der Funktionstest läuft über die gemeinsame Warteschlange und gibt seinen Worker anschließend frei.
+Details und Grenzen: [Colibri](inference/Colibri/README.md).
+
 Das mobile Studio-Menü verwendet ein Drei-Punkte-Icon. Ein Benachrichtigungspunkt zeigt aktive oder wartende Aufträge an; das Menü enthält Warteschlange, Ressourcenmonitor und Einstellungen. Der schwebende Auftragsbalken entfällt auf dem Handy. Im Gespräch bleibt das Menü im Chatkopf erreichbar.
 
 **Einstellungen → Darstellung** bietet Deutsch/Englisch sowie Hell, Dunkel und System. Sprache und Farbschema werden pro Browser gespeichert; System folgt dem Gerät auch bei späteren Änderungen. Prompts und eigene Inhalte bleiben unverändert. Apps und Plugins verwenden dieselbe Palette. Die Glasnavigation, Dialoge und Bereichswechsel haben kurze Übergänge; bei aktivierter Systemeinstellung für reduzierte Bewegung entfallen die Animationen. Scrollpositionen bleiben beim Wechsel zwischen Bereichen erhalten.

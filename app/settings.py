@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class Settings:
     def __init__(self, studio):
         self.studio = studio
+        from app.models.colibri_service import ColibriTests
+        self.colibri=ColibriTests(studio)
         self.credentials = Credentials()
         self.path = ROOT / "data" / "settings.json"
         (ROOT / "data" / "logs").mkdir(parents=True,exist_ok=True)
@@ -65,11 +67,14 @@ class Settings:
                 "catalog":[dict(item,installed=by_id.get(item["id"],{}).get("installed",False)) for item in CATALOG],
                 "install_queue":copy.deepcopy(self.queue),"tailscale":tailscale,
                 "orchestration":self.studio.orchestration.snapshot() if hasattr(self.studio,'orchestration') else None,
-                "plugins":self.studio.plugins.snapshot() if hasattr(self.studio,'plugins') else []}
+                "plugins":self.studio.plugins.snapshot() if hasattr(self.studio,'plugins') else [],
+                "colibri_tests":self.colibri.snapshot()}
 
     def install(self, identity):
         item=next((entry for entry in CATALOG if entry["id"]==identity),None)
+        if identity=='colibri-runtime':item={'id':identity,'kind':'colibri-runtime'}
         if not item: raise ValueError("Modell ist nicht im lokalen Katalog.")
+        if item.get('external'):raise ValueError('Bitte den vorhandenen lokalen Modellordner verknüpfen. DeepSeek wird nicht erneut heruntergeladen.')
         if item.get("gated") and not self.credentials.has("huggingface"):
             raise ValueError("Bitte unter Zugänge den Hugging-Face-Token hinterlegen und die Modellbedingungen selbst akzeptieren.")
         with self.lock:
@@ -90,11 +95,13 @@ class Settings:
                         item["status"]="waiting";self._save_queue();continue
                 item["status"]="running";self._save_queue()
             try:
-                catalog=next((entry for entry in CATALOG if entry["id"]==item["model"]),{"kind":"llm-runtime"})
+                catalog=next((entry for entry in CATALOG if entry["id"]==item["model"]),{"kind":"colibri-runtime" if item['model']=='colibri-runtime' else "llm-runtime"})
                 python=next((ROOT/"inference/MOSS/runtime").glob("cpython-3.12.*-windows-x86_64-none/python.exe"))
                 kind=catalog["kind"]
                 if kind == 'fast-llm':
                     command=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/'inference/LLM/install-text.ps1'),'-Manifest',catalog.get('manifest','fast-text-manifest.json')]
+                elif kind in ('colibri-laya','colibri-runtime'):
+                    command=[str(python),'-s','-u',str(ROOT/'inference/Colibri/install.py'),'--target','laya' if kind=='colibri-laya' else 'runtime']
                 elif kind in ("moss","qwen-image","llm","llm-runtime"):
                     package={"moss":"MOSS","qwen-image":"Qwen-Image","llm":"LLM","llm-runtime":"LLM"}[kind]
                     command=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/'inference'/package/"install.ps1")]
@@ -131,11 +138,27 @@ class Settings:
         path=Path(str(data.get("path","")).strip())
         if not path.is_absolute(): path=ROOT/path
         path=path.resolve()
-        if not path.is_relative_to((ROOT/'models').resolve()) or not path.exists():
+        adapter=spec['adapter'].split(':')[1]
+        if adapter=='colibri':
+            raw=str(data.get('path',''))
+            if not raw or '://' in raw or raw.startswith(('\\\\','//')) or not path.is_dir():
+                raise ValueError('Bitte einen vorhandenen lokalen Colibri-Modellordner auswählen.')
+        elif not path.is_relative_to((ROOT/'models').resolve()) or not path.exists():
             raise ValueError("Gewichte bitte zuerst in einen Unterordner von OpenWeights/models legen.")
-        relative=path.relative_to(ROOT).as_posix()
-        adapter=spec["adapter"].split(":")[1]
-        if adapter in ("moss","audio"):
+        relative=path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+        if adapter=='colibri':
+            spec['settings']['weights']=relative
+            for field in ('ram_gb','context_size','threads'):
+                if data.get(field) is not None:spec['settings'][field]=int(data[field])
+            from app.models.colibri import ColibriEngine
+            candidate=ColibriEngine(**spec['settings'])
+            try:
+                if candidate.family=='deepseek_v4':
+                    config=json.loads((path/'config.json').read_text(encoding='utf-8'))
+                    if config.get('model_type')!='deepseek_v4':raise ValueError('Bitte einen DeepSeek-V4-Safetensors-Ordner wählen.')
+                elif not (path/'rl_agent_config.json').is_file():raise ValueError('Bitte einen Laya-Modellordner wählen.')
+            finally:candidate.unload()
+        elif adapter in ("moss","audio"):
             if not path.is_dir(): raise ValueError("Bitte den Modellordner auswählen.")
             spec["settings"]["weights"]=relative
             if adapter=="audio" and not installation_manifest(path).is_file():

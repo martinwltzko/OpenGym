@@ -1,5 +1,9 @@
 """Curated local weights. A catalog click installs; it never changes app selections."""
 CATALOG = [
+    {"id":"deepseek-colibri","label":"DeepSeek V4 Flash · Colibri","kind":"colibri-external","size_gb":166.9,"roles":["chat"],
+     "external":True,"note":"Vorhandenen lokalen Safetensors-Ordner verknüpfen. Kein automatischer Download oder Umbau der Gewichte."},
+    {"id":"laya-colibri","label":"Laya · Colibri","kind":"colibri-laya","size_gb":0.85,"roles":["decision"],
+     "note":"Englisches Entscheidungsmodell. Testet lokale Optionen, schreibt keine Chatantworten."},
     {"id":"moss-sft","label":"MOSS SFT","kind":"moss","size_gb":27.2,"roles":["text_to_image"]},
     {"id":"qwen-image","label":"Qwen Image 2.1","kind":"qwen-image","size_gb":17.3,"roles":["image_edit"]},
     {"id":"qwen-chat","label":"Qwen3.8 27B · Abliterated Q4","kind":"llm","size_gb":17.4,"roles":["chat"]},

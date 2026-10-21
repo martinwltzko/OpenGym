@@ -3,6 +3,33 @@
 (() => {
   'use strict';
   const entries = `
+Entscheidungen|Entscheidungen|Decisions
+Modellordner|Modellordner|Model folder
+Runtime installieren|Runtime installieren|Install runtime
+Ordner verknüpfen|Ordner verknüpfen|Link folder
+Funktionstest|Funktionstest|Run test
+RAM-Budget · GB|RAM-Budget · GB|RAM budget · GB
+Kontext · Tokens|Kontext · Tokens|Context · tokens
+CPU-Threads|CPU-Threads|CPU threads
+Verknüpfung entfernen|Verknüpfung entfernen|Remove link
+Download unvollständig|Download unvollständig|Download incomplete
+Runtime fehlt|Runtime fehlt|Runtime missing
+Modellkonfiguration prüfen|Modellkonfiguration prüfen|Check model configuration
+Modellordner verknüpfen oder Laya aus dem Katalog installieren.|Modellordner verknüpfen oder Laya aus dem Katalog installieren.|Link a model folder or install Laya from the catalogue.
+Vorhandenen lokalen Safetensors-Ordner verknüpfen. Kein automatischer Download oder Umbau der Gewichte.|Vorhandenen lokalen Safetensors-Ordner verknüpfen. Kein automatischer Download oder Umbau der Gewichte.|Link an existing local Safetensors folder. Weights are not downloaded or converted automatically.
+Englisches Entscheidungsmodell. Testet lokale Optionen, schreibt keine Chatantworten.|Englisches Entscheidungsmodell. Testet lokale Optionen, schreibt keine Chatantworten.|English decision model. Tests local choices; does not generate chat replies.
+Colibri liest vorhandene Safetensors direkt. Externe lokale Laufwerke sind erlaubt; es werden keine Gewichte verschoben oder heruntergeladen.|Colibri liest vorhandene Safetensors direkt. Externe lokale Laufwerke sind erlaubt; es werden keine Gewichte verschoben oder heruntergeladen.|Colibri reads existing Safetensors directly. External local drives are supported; weights are not moved or downloaded.
+Colibri-Installation eingereiht · 5 Mbit/s.|Colibri-Installation eingereiht · 5 Mbit/s.|Colibri installation queued · 5 Mbit/s.
+Colibri-Test abgeschlossen.|Colibri-Test abgeschlossen.|Colibri test completed.
+Colibri prüft die lokalen Gewichte …|Colibri prüft die lokalen Gewichte …|Colibri is checking the local weights …
+Laya prüft die Optionen …|Laya prüft die Optionen …|Laya is evaluating the options …
+Test bestanden|Test bestanden|Test passed
+Antwort prüfen|Antwort prüfen|Check response
+Test eingereiht|Test eingereiht|Test queued
+Test läuft …|Test läuft …|Test running …
+Test fehlgeschlagen|Test fehlgeschlagen|Test failed
+Test abgebrochen|Test abgebrochen|Test cancelled
+Test unterbrochen|Test unterbrochen|Test interrupted
 Rollenspiel|Rollenspiel|Roleplay
 Neues Rollenspiel|Neues Rollenspiel|New roleplay
 Geschichten mit eigenem JSON-Gedächtnis, Instruct-Anfragen und Bildern im Gespräch.|Geschichten mit eigenem JSON-Gedächtnis, Instruct-Anfragen und Bildern im Gespräch.|Stories with JSON memory, instruct requests and images in the conversation.
@@ -559,6 +586,8 @@ Stimmenprofil gespeichert. Die eigene Hörprobe wird jetzt erzeugt.|Stimmenprofi
         [/^Profil von (.+) ansehen$/, m => en ? `View ${m[1]}'s profile` : key],
         [/^Auftrag (\d+) aus der Warteschlange entfernen$/, m => en ? `Remove task ${m[1]} from queue` : key],
         [/^Schritt (\d+) \/ (\d+)$/, m => en ? `Step ${m[1]} / ${m[2]}` : key],
+        [/^Colibri lädt (.+) …$/, m => en ? `Colibri is loading ${m[1]} …` : key],
+        [/^Colibri schreibt · (\d+) Tokens$/, m => en ? `Colibri is writing · ${m[1]} tokens` : key],
         [/^vor (\d+) Min\.$/, m => en ? `${m[1]} min ago` : key],
         [/^vor (\d+) Std\.$/, m => en ? `${m[1]} h ago` : key],
         [/^vor (\d+) (?:Tagen|Tag)$/, m => en ? `${m[1]} days ago` : key],

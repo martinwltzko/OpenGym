@@ -26,7 +26,7 @@ class ModelRegistry:
             baseline = json.loads((ROOT / "config/models.default.json").read_text(encoding="utf-8"))
             changed = False
             for key, value in baseline['providers'].items():
-                if value.get('adapter') == 'app.models.adapters:resident_text' and key not in self.config['providers']:
+                if value.get('adapter') in ('app.models.adapters:resident_text','app.models.adapters:colibri') and key not in self.config['providers']:
                     self.config['providers'][key] = value
                     changed = True
             identity = baseline["defaults"].get("orchestration")
@@ -46,7 +46,7 @@ class ModelRegistry:
             if role not in config["providers"][identity]["capabilities"]:
                 raise ValueError(f"Provider {identity} does not support {role}.")
         for spec in config["providers"].values():
-            allowed = {"app.models.adapters:"+name for name in ("moss", "qwen_image", "llama_cpp", "resident_text", "qwen_tts", "audio")}
+            allowed = {"app.models.adapters:"+name for name in ("moss", "qwen_image", "llama_cpp", "resident_text", "colibri", "qwen_tts", "audio")}
             if spec["adapter"] not in allowed or spec.get("transport", "local") != "local":
                 raise ValueError("OpenGym erlaubt ausschließlich lokale Open-Weights-Modelladapter.")
             if any(key in spec.get("settings", {}) for key in ("base_url", "api_url", "endpoint", "api_key", "token")):
@@ -146,6 +146,9 @@ class ModelRegistry:
                     "installed": installed, "custom": bool(value.get("custom")), "transport": "local",
                     "apps": value.get("apps"), "knowledge_cutoff": value.get("knowledge_cutoff"),
                     "resident": value.get("adapter") == 'app.models.adapters:resident_text'})
+                if value.get('adapter')=='app.models.adapters:colibri':
+                    try:providers[-1]['colibri']=self.engine(identity=key).status()
+                    except (OSError,ValueError,KeyError,RuntimeError):providers[-1]['colibri']={'installed':False,'error':'Colibri-Konfiguration prüfen.'}
             return {"defaults": copy.deepcopy(self.config["defaults"]), "providers": providers}
 
 
