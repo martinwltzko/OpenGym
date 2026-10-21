@@ -1,5 +1,30 @@
 # OpenGym Backlog
 
+## Als Nächstes: Colibri als lokale Inferenz-Runtime
+
+Status: am 22.10.2026 vorgemerkt. Die Integration wird noch nicht gestartet.
+
+Der Nutzer lädt aktuell DeepSeek V4-Flash separat nach `E:/Models/DeepSeek-V4-Flash-0731`.
+Der Ordner enthält einen Safetensors-Index mit 48 vorgesehenen Modell-Shards. Die genannte
+Restlaufzeit von etwa zehn Stunden ist eine Schätzung des Nutzers, kein bestätigter Abschlusszeitpunkt.
+
+### Geplanter Umfang
+
+- Colibri als austauschbaren lokalen Adapter hinter der bestehenden Modellabstraktion anbinden.
+  Vorher die konkrete Colibri-Version, Modellarchitektur, Gewichtsformate und Hardware-Unterstützung
+  anhand der offiziellen Quellen und der tatsächlich heruntergeladenen Konfiguration prüfen.
+- Vorhandene Gewichte am externen Pfad verwenden können, ohne sie automatisch zu verschieben,
+  zu duplizieren, zu konvertieren oder zu löschen. Bestehende Modelle bleiben erhalten.
+- Runtime und Infrastruktur unter `inference/`, Adapter unter `app/models/`; Modellwahl pro App bzw.
+  Gespräch. Keine Cloud-Inferenz und keine Änderung der bestehenden Standardmodelle beim Einbau.
+- Gemeinsame Queue, Abbruch, Ladezustand, Ressourcenmonitor und Speicherfreigabe integrieren.
+  Das kleine CPU-Hilfsmodell soll weiterhin unabhängig verfügbar bleiben.
+- Erst nach vollständigem Download einen kleinen lokalen Funktions- und Geschwindigkeitstest planen.
+  Das Überwachen des Downloads startet ausdrücklich noch keine Colibri-Installation oder Modellanbindung.
+
+Die stündliche Download-Kontrolle gehört zur lokalen Codex-Automation. Persönliche Messstände und
+Hilfsskripte liegen ignoriert unter `data/monitoring/` und werden nicht ins Repository gepusht.
+
 ## Lokale Spracheingabe für Chat und Coding
 
 Status: vorgemerkt am 21.10.2026. Noch nicht implementiert oder installiert.
