@@ -62,6 +62,8 @@ from app.settings import Settings
 settings = Settings(sys.modules[__name__])
 from app.plugins import PluginManager
 plugins = PluginManager(sys.modules[__name__])
+from app.chat_requests import ConversationRequests
+chat.requests = ConversationRequests(chat, models, prepare_engine)
 
 
 def before_edit():

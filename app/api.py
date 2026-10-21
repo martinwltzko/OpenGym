@@ -419,6 +419,10 @@ def router(studio):
         return invoke(lambda: studio.chat.send(data.get("message", ""), data.get("conversation"),
                                                data.get("max_tokens", 1024), data.get("temperature", .7), model=data.get("model")))
 
+    @api.post("/chat/requests")
+    def chat_requests(data: dict = Body(...)):
+        return invoke(lambda: studio.chat.requests.configure(data.get('conversation'),data))
+
     @api.get("/coding/state")
     def coding_state(project: str | None = None):
         return invoke(lambda: studio.coding.snapshot(project))

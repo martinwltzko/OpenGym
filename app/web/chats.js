@@ -55,11 +55,59 @@ renderConversationList = function(chat) {
   }).join('') : '<div class="empty"><h3>Keine Gespräche</h3></div>';
 };
 const baseRenderChat = renderChat;
+const chatRequestSettings=document.createElement('div');
+chatRequestSettings.className='chat-request-settings';
+chatRequestSettings.innerHTML=`<label class="chat-request-check"><input type="checkbox" id="chat-requests-enabled">Bildanfragen erlauben</label><label>Instruct-Modell<select id="chat-instruct-model"></select></label><label>Bildmodell<select id="chat-image-model"></select></label><label>Bildqualität<select id="chat-image-quality"><option value="standard">Standard · 1024 px · 50 Schritte</option><option value="compact">Kompakt · 768 px · 50 Schritte</option><option value="draft">Entwurf · 512 px · 20 Schritte</option></select></label><p class="form-hint">Nur auf ausdrücklichen Bildwunsch. Pro Gespräch gespeichert; in temporären Chats deaktiviert.</p><button type="button" class="secondary" id="chat-requests-save">Anfragen speichern</button>`;
+$('#dm-thread-screen .chat-settings').append(chatRequestSettings);
+let chatRequestsSignature='',chatRequestsSaving=false;
+$('#chat-requests-save').onclick=()=>action(async()=>{
+  const identity=S.state.chat.current;chatRequestsSaving=true;$('#chat-requests-save').disabled=true;
+  try{await api('chat/requests',{conversation:identity,enabled:$('#chat-requests-enabled').checked,
+    instruct_model:$('#chat-instruct-model').value,image_model:$('#chat-image-model').value,image_quality:$('#chat-image-quality').value});
+    chatRequestsSignature='';await poll(true);toast('Gespeichert.');
+  }finally{chatRequestsSaving=false;$('#chat-requests-save').disabled=false;}
+});
+function renderChatRequests(chat){
+  if(!chat.requests_profile||!S.models||chatRequestsSaving)return;
+  const profile=chat.requests_profile;
+  const signature=JSON.stringify([chat.current,profile,chat.temporary,S.models.providers]);
+  if(signature===chatRequestsSignature)return;chatRequestsSignature=signature;
+  for(const [id,key,role] of [['#chat-instruct-model','instruct_model','chat'],['#chat-image-model','image_model','text_to_image']]){
+    const select=$(id);select.innerHTML=S.models.providers.filter(p=>p.installed&&p.capabilities.includes(role)).map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');select.value=profile[key];
+  }
+  $('#chat-requests-enabled').checked=profile.enabled&&!chat.temporary;
+  $('#chat-image-quality').value=profile.image_quality||'standard';
+  $('#chat-requests-enabled').disabled=chat.temporary;
+}
 renderChat = function(chat, force = false) {
+  const wasAtEnd=$('#chat-messages').scrollHeight-$('#chat-messages').scrollTop-$('#chat-messages').clientHeight<90;
   baseRenderChat(chat, force);
   temporaryNotice.hidden = !chat.temporary;
   if (chat.temporary && !chat.messages.length) $('#chat-detail').textContent = '';
+  renderChatRequests(chat);
+  const messages=$('#chat-messages');
+  for(const [index,message] of chat.messages.entries()){
+    const bubble=messages.children[index];if(!bubble)continue;
+    const live=S.state?.job.active&&message.requests?.some(r=>r.job_id===S.state.job.id&&r.status==='running')?S.state.job.preview:null;
+    const signature=JSON.stringify([message.requests,message.request_error,live]);
+    if(bubble.dataset.requests===signature)continue;bubble.dataset.requests=signature;
+    const oldPreview=bubble.querySelector('[data-chat-preview]');
+    bubble.querySelector('.chat-request-block')?.remove();
+    if(!message.requests?.length&&!message.request_error)continue;
+    const block=document.createElement('div');block.className='chat-request-block';
+    block.innerHTML=(message.requests||[]).map(r=>r.url?`<button type="button" class="chat-inline-image" data-chat-image="${esc(r.id)}" aria-label="Bild öffnen"><img src="${esc(r.url)}" alt="${esc(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
+      `${live&&r.job_id===S.state.job.id?`<div class="chat-live-picture"><img data-chat-preview src="${esc(live.url)}" width="512" height="512" alt="Live-Vorschau"><small>Schritt ${live.step} / ${live.total}</small></div>`:''}<div class="chat-image-status">${icon('image')}<span>${esc({queued:'Bild eingereiht',running:'Bild wird erzeugt …',failed:'Bildanfrage fehlgeschlagen',cancelled:'Abgebrochen',interrupted:'Unterbrochen'}[r.status]||r.status)}</span>${r.job_id&&['queued','running'].includes(r.status)?`<button type="button" class="text-button" data-chat-image-stop="${esc(r.job_id)}">Stoppen</button>`:''}</div>`).join('')+(message.request_error?`<small>${esc(message.request_error)}</small>`:'');
+    const newPreview=block.querySelector('[data-chat-preview]');
+    if(oldPreview&&newPreview){oldPreview.src=newPreview.getAttribute('src');newPreview.replaceWith(oldPreview);}
+    bubble.append(block);
+  }
+  if(wasAtEnd)messages.scrollTop=messages.scrollHeight;
 };
+$('#chat-messages').addEventListener('click',e=>{
+  const image=e.target.closest('[data-chat-image]');
+  if(image){const r=S.state.chat.messages.flatMap(m=>m.requests||[]).find(r=>r.id===image.dataset.chatImage);if(r)window.OpenGymImageViewer.open({...r,model:'Chat'});}
+  const cancel=e.target.closest('[data-chat-image-stop]');if(cancel)action(async()=>{await api('cancel',{id:cancel.dataset.chatImageStop});await poll(true)});
+});
 
 function confirmDeleteChat(identity) {
   const conversation = S.state?.chat.conversations.find(c => c.id === identity);

@@ -170,3 +170,84 @@ Modellgewichte ausschließlich unter `models/<modellname>/`; keine Laufzeit oder
 ZIP neu bauen: mit OpenGyms privatem Python `scripts/build-plugins.py` ausführen. Das gepackte Beispiel liegt
 bereits unter `plugins/tts-dialogue.zip`. ZIPs, Quellen und diese Dokumentation können mit dem
 Quell-Repository geteilt werden; persönliche Plugin-Daten bleiben ausgeschlossen.
+
+## Erweiterte Modellaufgaben und Chatbildschirme
+
+`context.tasks.text(model, messages, job, max_tokens, label)` führt eine begrenzte lokale
+Instruct-Aufgabe aus. Residente Adapter nutzen ihren CPU-Kontext. Nur das globale Hilfsmodell bleibt
+danach im RAM; CPU-Kontexte anderer Aufgabenmodelle werden freigegeben. `context.tasks.plan_image`
+validiert höchstens eine Bildanfrage aus einer Nutzeranfrage und einer Antwort.
+Mit `schema=<JSON-Schema>` kann eine Aufgabe die Ausgabe im lokalen llama.cpp auf ein JSON-Schema
+beschränken. `hold=True` hält einen zusätzlichen CPU-Kontext über mehrere Abschnitte; danach
+unbedingt `context.tasks.release(model)` in einem `finally`-Block aufrufen.
+`context.tasks.image(model, prompt, job, token)` führt das Bildwerkzeug innerhalb eines bereits
+zugelassenen Jobs aus und veröffentlicht Vorschau und Plugin-Export. Modelltext darf keine Shell-,
+Datei- oder URL-Werkzeuge und keine Modellwahl freigeben. Alle Aufgaben verwenden die gemeinsame Queue.
+
+`context.enabled()` liefert den Aktivierungszustand. Optional kann ein Dienst `on_disable()` anbieten,
+um UI-Leases freizugeben, und `shutdown()`, um eigene Wartungs-Threads beim Ersetzen des ZIPs zu beenden.
+Timer dürfen bei deaktiviertem Plugin keine Modellarbeit mehr einreihen.
+
+Die UI-Bridge bietet außerdem `formatMessage(text)` für escaped Chatdarstellung, `viewImage(picture)`
+für die vorhandene Vollbildansicht und `closeSignal(action, data)` für kleine JSON-Schließsignale mit
+Fetch-Keepalive. `conversation({thread, header, back, input, messages, settings, label, onClose})`
+registriert einen eigenen Chatbildschirm beim Host und liefert `open()` / `close()`. `thread` benötigt
+die Klasse `plugin-conversation`, sein Zurückknopf `thread-back`; die üblichen `dm-header`, `messages`
+und `message-composer` bleiben nutzbar. Der Host übernimmt Bildschirmhöhe, Tastatur-Anpassung und die
+Animation der Navigation. `onClose` läuft auch beim App-Wechsel. `settings` ist ein optionaler Dialog
+außerhalb des Panels. Zusätzlich zur Plugin-Panel-ID müssen eigene portierte Chat- und Dialog-IDs im
+Plugin-CSS explizit gekapselt werden.
+
+## Rollenspiel und lokale Modellanfragen
+
+`plugins/src/roleplay/` bzw. `plugins/roleplay.zip` bietet unter **Chat → Plugins → Rollenspiel** eine
+Gesprächsliste und eine vollständige Chatansicht. Jedes Gespräch hat eigene Modelle für Erzählung,
+Instruct-Aufgaben, Gedächtnis und Bilder. Die Auswahl ändert keine globalen Standards. Bereits installierte
+Instruct-Modelle wie LFM2.5 werden verwendet; es gibt keinen zusätzlichen Modelldownload.
+
+Bei der Erstellung entsteht sofort `outputs/plugins/roleplay/<id>.memory.json`. Die Datei enthält
+Szenario, Modellwahl, komprimierte Erinnerungen, Versionszähler, Verarbeitungsgrenze und Status des
+Komprimierungsauftrags. Der vollständige Gesprächsverlauf bleibt separat in
+`data/plugin-data/roleplay/conversations.sqlite3`, auch nach der Komprimierung. Neue Antworten erhalten
+die komprimierte Erinnerung plus die seither hinzugekommenen Nachrichten.
+
+Beim Zurückgehen, App-Wechsel oder Schließen des Browser-Tabs wird ein Schließsignal gesendet. Ein
+75-Sekunden-Lease mit regelmäßiger Erneuerung erkennt auch Verbindungsabbrüche. Erst wenn kein Gerät
+den Chat mehr geöffnet hat, kommt die Komprimierung in die gemeinsame Warteschlange. Beim erneuten
+Öffnen wird eine noch wartende Komprimierung verschoben. Bereits laufende Modellarbeit lässt sich
+über die Warteschlange abbrechen. Das Gedächtnis wird in begrenzten Abschnitten aktualisiert; ein
+unterbrochener Abschnitt überspringt keine noch unverarbeitete Nachricht. Nach einem Serverneustart
+wird ein unterbrochener Stand nach dem erneuten Laden des aktivierten Plugins wieder aufgenommen.
+
+Wenn Bildanfragen im Gespräch erlaubt sind, untersucht das ausgewählte Instruct-Modell nach einer
+Antwort die ausdrückliche Nutzeranfrage. Das einzige freigegebene Werkzeug ist `image` mit einem
+Prompt von höchstens 1.000 Zeichen und höchstens einer Anfrage pro Antwort. Unbekannte Aktionen,
+zusätzliche Felder, Pfade und externe Endpunkte werden abgewiesen. Das Modell kann keine Dateien
+lesen oder Befehle ausführen. Gedächtnis-Komprimierung wird serverseitig beim Schließen angefordert,
+nicht durch beliebige Modelltexte.
+Ein serverseitiger Intent-Filter für deutsche und englische Bildwünsche verhindert unbeauftragte
+Bildjobs auch dann, wenn ein kleines Modell fälschlich eine Bildanfrage vorschlägt. Der lokale Decoder
+erzwingt die JSON-Struktur; unbekannte Inhalte werden anschließend zusätzlich validiert.
+
+Auch normale gespeicherte Chats haben im Titelmenü eine optionale Auswahl für Instruct- und Bildmodell.
+Die Einstellung wird je Gespräch in SQLite gespeichert. Bildjobs nutzen denselben Aufgabenadapter und
+dieselbe Warteschlange; Anhänge erscheinen im Gespräch. Die Chatkopie liegt in `outputs/Qwen/`, das
+Modelloriginal in Spaces. Temporäre Chats starten keine dauerhaften Bildaufträge. Coding-Werkzeuge
+bleiben separat bei OpenCode.
+Die Qualität ist ebenfalls pro Chat wählbar: Standard mit 1.024 px / 50 Schritten, Kompakt mit 768 px /
+50 Schritten und Entwurf mit 512 px / 20 Schritten. Standard verwendet die 50 Sampling-Schritte der
+mitgelieferten MOSS-Dokumentation. Metadaten enthalten die tatsächlich ausgeführten Parameter.
+
+Bilder werden regulär eingereiht, erscheinen im Verlauf und öffnen OpenGyms mobile Vollbildansicht.
+Während des aktiven Bildjobs zeigt die Nachricht die gemeinsame Live-Vorschau mit Schrittzähler.
+Eine Vorschau wird nur der Nachricht mit derselben Auftrags-ID zugeordnet. Nach Abschluss übernimmt
+das fertige Bild; Nachrichten und Vorschau bleiben auf allen geöffneten Geräten synchron.
+Eine eigene Exportkopie mit `.meta` liegt flach unter `outputs/plugins/roleplay/`; das Modelloriginal
+bleibt zusätzlich in Spaces erhalten. Eine spätere Löschung in Spaces entfernt dadurch kein bereits
+angehängtes Rollenspielbild. Das Gedächtnis ist im Chat-Titelmenü einsehbar und als JSON herunterladbar.
+Bilder aus demselben normalen Chat oder Rollenspiel landen in Spaces automatisch in einer gemeinsamen
+Gruppe mit dem Chat-Titel. Die erste Generierung legt sie an, weitere ergänzen sie. Nachträgliches
+manuelles Verschieben, Umbenennen und Auflösen wird respektiert; ein Neustart gruppiert bereits
+bearbeitete Bilder nicht erneut. Die Ausgabeordner bleiben dabei flach.
+Komprimierte Modell-Erinnerungen können Details verlieren; der ursprüngliche SQLite-Verlauf wird dafür
+nicht gekürzt.

@@ -54,6 +54,7 @@ function updateModelButtons(){
 const modelBaseRenderJob=renderJob;
 renderJob=function(job){modelBaseRenderJob(job);updateModelButtons()};
 function renderAppModels(data){
+  S.models=data;
   for(const [app,role] of Object.entries(appModelRoles)){
     const options=data.providers.filter(p=>p.installed&&p.capabilities.includes(role)&&(!p.apps||p.apps.includes(app)));
     const saved=MS.choices[app]||sessionStorage.getItem('opengym.model.'+app);

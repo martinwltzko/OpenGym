@@ -89,6 +89,7 @@
 
   function updateLabels() {
     for (const [app, ui] of Object.entries(apps)) {
+      if (ui.custom) continue;
       const label = app === 'dms' ? copy('Chat-Einstellungen','Chat settings') : copy('Projekt-Einstellungen','Project settings');
       ui.title.setAttribute('aria-label', label);
       ui.settings.querySelector('h2').textContent = label;
@@ -125,7 +126,7 @@
   function closeThread() {
     if (!active) return;
     const ui = apps[active];
-    ui.input.blur(); ui.settings.close();
+    ui.input.blur(); ui.settings?.close();
     ui.thread.hidden = true; ui.home.append(ui.thread);
     headerHome.append(headerActions);
     stage.hidden = true; active = null;
@@ -133,6 +134,7 @@
     page.inert = false; footer.inert = false;
     window.scrollTo({top:scrollOrigin, behavior:'instant'});
     if (originFocus?.isConnected && originFocus.getClientRects().length) originFocus.focus({preventScroll:true});
+    ui.onClose?.();
   }
   function openThread(app) {
     if (active === app) return;
@@ -141,7 +143,7 @@
     originFocus = document.activeElement; scrollOrigin = window.scrollY;
     active = app; stage.append(ui.thread); ui.thread.hidden = false;
     ui.header.append(headerActions); stage.hidden = false;
-    stage.setAttribute('aria-label', app === 'dms' ? copy('Gespräch','Conversation') : 'Coding');
+    stage.setAttribute('aria-label', ui.label || (app === 'dms' ? copy('Gespräch','Conversation') : 'Coding'));
     document.body.classList.add('conversation-open');
     page.inert = true; footer.inert = true;
     updateLabels(); syncViewport();
@@ -160,5 +162,12 @@
   root.visualViewport?.addEventListener('resize', syncViewport, {passive:true});
   root.visualViewport?.addEventListener('scroll', syncViewport, {passive:true});
   for (const [app, ui] of Object.entries(apps)) if (S.tab === app && !ui.thread.hidden) openThread(app);
+  root.OpenGymConversations={register(route,options){
+    if(apps[route])throw new Error('Conversation screen already registered');
+    apps[route]={...options,custom:true,home:options.thread.parentElement};
+    options.input.addEventListener('keydown',event=>keepMobileLineBreak(event,mobile.matches),true);
+    return {open:()=>{if(S.tab===route)openThread(route)},close:()=>{if(active===route)closeThread()}};
+  }};
+  document.dispatchEvent(new CustomEvent('opengym:conversation-ready'));
   updateLabels(); syncViewport();
 })(typeof window !== 'undefined' ? window : globalThis);

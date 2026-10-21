@@ -1,0 +1,161 @@
+/* Plugin-owned state and forms; the host owns the conversation viewport and jobs. */
+(() => {
+  'use strict';
+  let ui,b,screen,thread,preferences,memoryDialog,current=null,latest=null,visible=false,polling=false,formId=null,listSignature='',messageSignature='';
+  const client=crypto.randomUUID();
+  const en=()=>document.documentElement.lang==='en';
+  const t=(de,english)=>en()?english:de;
+  const q=s=>ui.querySelector(s);
+  const words={title:['Rollenspiel','Roleplay'],new:['Neues Rollenspiel','New roleplay'],name:['Name','Name'],scenario:['Szenario & Figuren','Scenario & characters'],player:['Deine Figur','Your character'],
+    story:['Erzählmodell','Story model'],instruct:['Instruct-Modell','Instruct model'],memoryModel:['Gedächtnis-Modell','Memory model'],image:['Bildmodell','Image model'],images:['Bildanfragen erlauben','Allow image requests'],
+    quality:['Bildqualität','Image quality'],standard:['Standard · 1024 px · 50 Schritte','Standard · 1024 px · 50 steps'],compactImage:['Kompakt · 768 px · 50 Schritte','Compact · 768 px · 50 steps'],draftImage:['Entwurf · 512 px · 20 Schritte','Draft · 512 px · 20 steps'],
+    length:['Antwortlänge','Reply length'],short:['Kurz','Short'],normal:['Standard','Standard'],long:['Lang','Long'],save:['Speichern','Save'],close:['Schließen','Close'],memory:['Gedächtnis','Memory'],
+    empty:['Noch keine Rollenspiele','No roleplays yet'],message:['Nachricht schreiben …','Write a message …'],send:['Nachricht senden','Send message'],back:['Zurück zur Übersicht','Back to conversations'],
+    stop:['Stoppen','Stop'],download:['JSON herunterladen','Download JSON'],inspect:['Gedächtnis ansehen','View memory'],compact:['Schließen & komprimieren','Close & compact'],
+    note:['Beim Verlassen wird das Gedächtnis komprimiert. Der Verlauf bleibt erhalten.','Leaving compacts the memory. The full transcript is kept.'],
+    noMemory:['Noch keine komprimierten Erinnerungen.','No compacted memory yet.']};
+  const w=key=>words[key][en()?1:0];
+  const label=key=>`<span data-rp-copy="${key}">${w(key)}</span>`;
+  const stateName=state=>({idle:t('Bereit','Ready'),pending:t('Nach dem Schließen','After closing'),queued:t('Eingereiht','Queued'),running:t('Wird komprimiert …','Compacting …'),
+    complete:t('Gespeichert','Saved'),failed:t('Fehlgeschlagen','Failed'),cancelled:t('Abgebrochen','Cancelled'),interrupted:t('Unterbrochen','Interrupted')})[state]||state;
+  function language(){
+    for(const root of [ui,preferences,memoryDialog])root?.querySelectorAll('[data-rp-copy]').forEach(node=>node.textContent=w(node.dataset.rpCopy));
+    if(thread){thread.querySelector('textarea').placeholder=w('message');thread.querySelector('.thread-back').setAttribute('aria-label',w('back'));}
+    messageSignature='';listSignature='';if(latest)render(latest);
+  }
+  function selectors(profile={}){
+    for(const [key,role] of [['model','chat'],['instruct_model','chat'],['memory_model','chat'],['image_model','text_to_image']]){
+      const select=preferences.querySelector(`[name="${key}"]`);
+      const options=(latest?.models.providers||[]).filter(p=>p.installed&&p.capabilities.includes(role));
+      select.innerHTML=options.map(p=>`<option value="${b.escape(p.id)}">${b.escape(p.label)}</option>`).join('');
+      const fallback=latest?.models.defaults[key==='instruct_model'||key==='memory_model'?'orchestration':role];
+      select.value=options.some(p=>p.id===profile[key])?profile[key]:options.some(p=>p.id===fallback)?fallback:options[0]?.id||'';
+    }
+  }
+  function edit(identity=null){
+    formId=identity;const chat=identity?latest?.chat:null;const profile=chat?.profile||{};
+    preferences.querySelector('h2').textContent=identity?t('Rollenspiel-Einstellungen','Roleplay settings'):w('new');
+    const form=preferences.querySelector('form');
+    form.elements.title.value=chat?.title||'';
+    form.elements.scenario.value=profile.scenario||'';
+    form.elements.player.value=profile.player||t('Du','You');
+    form.elements.max_tokens.value=profile.max_tokens||512;
+    form.elements.image_quality.value=profile.image_quality||'standard';
+    form.elements.images.checked=profile.images!==false;
+    selectors(profile);preferences.querySelector('[data-rp-memory]').hidden=!identity;
+    preferences.showModal();
+  }
+  function closeCurrent(){
+    if(!current)return;
+    const old=current;current=null;messageSignature='';preferences.close();memoryDialog.close();
+    b.closeSignal('close',{id:old,client});
+    q('.rp-inbox').hidden=false;
+    if(visible)refresh();
+  }
+  async function open(identity){
+    if(current&&current!==identity){screen.close();closeCurrent();}
+    await b.api('open',{id:identity,client});current=identity;messageSignature='';
+    await refresh();q('.rp-inbox').hidden=true;screen.open();
+  }
+  function render(data){
+    latest=data;
+    const signature=JSON.stringify(data.chats);
+    if(signature!==listSignature){
+      listSignature=signature;
+      q('.rp-list').innerHTML=data.chats.length?data.chats.map(chat=>`<button class="conversation-row" data-rp-open="${chat.id}"><span class="avatar">${b.icon('chat')}</span><span class="conversation-copy"><strong translate="no">${b.escape(chat.title)}</strong><span translate="no">${b.escape(chat.preview)}</span></span><span class="rp-list-state">${stateName(chat.memory_state)}</span></button>`).join(''):`<div class="empty"><h3>${w('empty')}</h3></div>`;
+    }
+    if(!current||data.chat?.id!==current)return;
+    const chat=data.chat,memory=data.memory;
+    thread.querySelector('h2').textContent=chat.title;
+    thread.querySelector('.rp-model-name').textContent=data.models.providers.find(p=>p.id===chat.profile.model)?.label||chat.profile.model;
+    thread.querySelector('[data-rp-memory]').setAttribute('aria-label',w('memory'));
+    const messages=thread.querySelector('.messages');
+    const msgSignature=JSON.stringify([chat.messages,chat.reply_state,memory.compaction,data.job.preview]);
+    if(messageSignature!==msgSignature){
+      const bottom=messages.scrollHeight-messages.scrollTop-messages.clientHeight<100;
+      const oldPreview=messages.querySelector('[data-rp-preview]');
+      messageSignature=msgSignature;
+      messages.innerHTML=chat.messages.length?chat.messages.map(m=>{
+        const text=m.content?b.formatMessage(m.content):(['queued','running','streaming'].includes(m.status)?`<span class="spinner" aria-hidden="true"></span><span>${t('Antwort entsteht …','Writing a reply …')}</span>`:'');
+        const live=data.job.active?data.job.preview:null;
+        const requests=(m.requests||[]).map(r=>r.url?`<button class="rp-image" data-rp-image="${r.id}" aria-label="${t('Bild öffnen','Open image')}"><img src="${b.escape(r.url)}" alt="${b.escape(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
+          `${live&&r.job_id===data.job.id&&r.status==='running'?`<div class="rp-live-picture"><img data-rp-preview src="${b.escape(live.url)}" width="512" height="512" alt="${t('Live-Vorschau','Live preview')}"><small>${t('Schritt','Step')} ${live.step} / ${live.total}</small></div>`:''}<div class="rp-request"><span>${b.icon('image')}</span><span>${r.status==='queued'?t('Bild eingereiht','Image queued'):r.status==='running'?t('Bild wird erzeugt …','Generating image …'):stateName(r.status)}${r.error?`<small>${b.escape(r.error)}</small>`:''}</span>${r.job_id&&['queued','running'].includes(r.status)?`<button class="text-button" data-rp-cancel="${r.job_id}">${w('stop')}</button>`:''}</div>`).join('');
+        return `<article class="message ${m.role==='user'?'user':'assistant'}"><div translate="no">${text}</div>${requests}${['cancelled','failed','interrupted'].includes(m.status)?`<small class="rp-muted">${stateName(m.status)}</small>`:''}${m.request_error?`<small class="rp-muted">${t('Bildanfrage: ','Image request: ')}${b.escape(m.request_error)}</small>`:''}</article>`;
+      }).join(''):`<div class="empty"><h3 translate="no">${b.escape(chat.title)}</h3><p translate="no">${b.escape(chat.profile.scenario)}</p></div>`;
+      const newPreview=messages.querySelector('[data-rp-preview]');
+      if(oldPreview&&newPreview){oldPreview.src=newPreview.getAttribute('src');newPreview.replaceWith(oldPreview);}
+      if(bottom)messages.scrollTop=messages.scrollHeight;
+    }
+    const active=['queued','running'].includes(chat.reply_state);
+    thread.querySelector('[type="submit"]').disabled=active;
+    thread.querySelector('[data-rp-stop]').hidden=!active;
+    const status=thread.querySelector('.rp-status');
+    status.textContent=active?data.job.description:memory.compaction.state==='running'?t('Erinnerungen werden komprimiert …','Compacting memory …'):'';
+    status.hidden=!status.textContent;
+    if(memoryDialog.open)showMemory(false);
+  }
+  async function refresh(){
+    if(polling)return;polling=true;
+    const identity=current;
+    try{
+      const data=await b.api('state',identity?{id:identity,client}:{});
+      if(current===identity)render(data);
+    }catch(error){if(visible)b.toast(error.message)}finally{polling=false}
+  }
+  function showMemory(openDialog=true){
+    if(!latest?.memory)return;
+    const memory=latest.memory;
+    memoryDialog.querySelector('.rp-memory-summary').textContent=memory.summary||w('noMemory');
+    memoryDialog.querySelector('.rp-memory-status').textContent=stateName(memory.compaction.state)+(memory.compaction.error?' · '+memory.compaction.error:'');
+    memoryDialog.querySelector('code').textContent='outputs/plugins/roleplay/'+current+'.memory.json';
+    memoryDialog.querySelector('a').href=b.download(current);
+    memoryDialog.querySelector('pre').textContent=JSON.stringify(memory,null,2);
+    if(openDialog){preferences.close();memoryDialog.showModal();}
+  }
+  window.OpenGymPlugins.register('roleplay',{
+    title:'Rollenspiel',
+    html:'<div class="rp-inbox card"><div class="inbox-heading"><h2 data-rp-copy="title">Rollenspiel</h2><button class="icon-button" data-rp-new aria-label="Neues Rollenspiel"></button></div><div class="rp-list"></div></div><section class="plugin-conversation" id="roleplay-thread" hidden></section>',
+    mount(panel,bridge){
+      ui=panel;b=bridge;thread=q('#roleplay-thread');
+      q('[data-rp-new]').innerHTML=b.icon('plus');
+      thread.innerHTML=`<header class="dm-header"><button class="icon-button thread-back" aria-label="${w('back')}">←</button><button class="thread-title-button" aria-haspopup="dialog"><span class="avatar">${b.icon('chat')}</span><span class="thread-heading-copy"><h2></h2><span class="rp-model-name"></span></span><span class="rp-chevron">⌄</span></button><button class="icon-button" data-rp-memory aria-label="${w('memory')}">${b.icon('memory')}</button></header><div class="messages" role="log" aria-label="${w('title')}"></div><div class="rp-status notice" role="status" hidden></div><form class="message-composer"><textarea rows="1" maxlength="4000" required placeholder="${w('message')}" aria-label="${w('message')}"></textarea><button type="submit" class="send-button" aria-label="${w('send')}">${b.icon('send')}</button><button type="button" class="stop-button" data-rp-stop hidden>${w('stop')}</button></form>`;
+      preferences=document.createElement('dialog');preferences.className='sheet thread-preferences';preferences.id='roleplay-preferences';
+      preferences.innerHTML=`<div class="dialog-heading"><h2></h2><button class="icon-button" type="button" data-rp-dismiss aria-label="${w('close')}">${b.icon('close')}</button></div><form class="thread-preferences-body rp-form"><label>${label('name')}<input name="title" maxlength="80" placeholder="${w('new')}"></label><label>${label('scenario')}<textarea name="scenario" required maxlength="2000" rows="4"></textarea></label><label>${label('player')}<input name="player" required maxlength="80"></label><label>${label('story')}<select name="model" required></select></label><details class="rp-models"><summary>${t('Modelle & Anfragen','Models & requests')}</summary><label>${label('instruct')}<select name="instruct_model" required></select></label><label>${label('memoryModel')}<select name="memory_model" required></select></label><label>${label('image')}<select name="image_model"></select></label><label class="rp-check"><input name="images" type="checkbox" checked>${label('images')}</label><label>${label('length')}<select name="max_tokens"><option value="512">${w('short')}</option><option value="1024">${w('normal')}</option><option value="2048">${w('long')}</option></select></label></details><p class="form-hint" data-rp-copy="note">${w('note')}</p><div class="rp-form-actions"><button class="primary" type="submit">${label('save')}</button><button class="secondary" type="button" data-rp-memory>${label('inspect')}</button></div></form>`;
+      memoryDialog=document.createElement('dialog');memoryDialog.className='sheet thread-preferences';memoryDialog.id='roleplay-memory';
+      const quality=document.createElement('label');quality.innerHTML=`${label('quality')}<select name="image_quality"><option value="standard" data-rp-copy="standard">${w('standard')}</option><option value="compact" data-rp-copy="compactImage">${w('compactImage')}</option><option value="draft" data-rp-copy="draftImage">${w('draftImage')}</option></select>`;
+      preferences.querySelector('[name="image_model"]').closest('label').after(quality);
+      memoryDialog.innerHTML=`<div class="dialog-heading"><h2>${label('memory')}</h2><button class="icon-button" data-rp-dismiss aria-label="${w('close')}">${b.icon('close')}</button></div><div class="thread-preferences-body"><p class="rp-memory-status"></p><div class="rp-memory-summary" translate="no"></div><code class="rp-memory-path" translate="no"></code><details><summary>JSON</summary><pre translate="no"></pre></details><div class="rp-form-actions"><a class="secondary" download>${label('download')}</a><button class="primary" data-rp-compact>${label('compact')}</button></div></div>`;
+      document.body.append(preferences,memoryDialog);
+      screen=b.conversation({thread,header:thread.querySelector('.dm-header'),back:thread.querySelector('.thread-back'),input:thread.querySelector('textarea'),messages:thread.querySelector('.messages'),settings:preferences,label:w('title'),onClose:closeCurrent});
+      thread.querySelector('.thread-back').onclick=()=>screen.close();
+      thread.querySelector('.thread-title-button').onclick=()=>edit(current);
+      q('[data-rp-new]').onclick=()=>edit();
+      q('.rp-list').onclick=e=>{const row=e.target.closest('[data-rp-open]');if(row)b.action(()=>open(row.dataset.rpOpen))};
+      for(const root of [thread,preferences])root.querySelector('[data-rp-memory]').onclick=()=>showMemory();
+      for(const dialog of [preferences,memoryDialog])dialog.querySelector('[data-rp-dismiss]').onclick=()=>dialog.close();
+      preferences.querySelector('form').onsubmit=e=>{e.preventDefault();b.action(async()=>{
+        const form=e.target,button=form.querySelector('[type="submit"]');button.disabled=true;
+        const data=Object.fromEntries(new FormData(form));data.images=form.elements.images.checked;data.max_tokens=Number(data.max_tokens);
+        try{if(formId){await b.api('update',{...data,id:formId});preferences.close();await refresh();}else{const result=await b.api('new',data);preferences.close();await open(result.id);}}finally{button.disabled=false}
+      })};
+      thread.querySelector('form').onsubmit=e=>{e.preventDefault();b.action(async()=>{
+        const input=thread.querySelector('textarea'),message=input.value;
+        await b.api('send',{id:current,message});input.value='';input.style.height='';await refresh();
+      })};
+      thread.querySelector('textarea').oninput=e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,132)+'px'};
+      thread.querySelector('[data-rp-stop]').onclick=()=>b.action(async()=>{await b.api('stop',{job:latest.chat.reply_job});await refresh()});
+      thread.querySelector('.messages').onclick=e=>{
+        const cancel=e.target.closest('[data-rp-cancel]');if(cancel)b.action(async()=>{await b.api('stop',{job:cancel.dataset.rpCancel});await refresh()});
+        const image=e.target.closest('[data-rp-image]');if(image){const request=latest.chat.messages.flatMap(m=>m.requests||[]).find(r=>r.id===image.dataset.rpImage);if(request)b.viewImage({...request,model:w('title')});}
+      };
+      memoryDialog.querySelector('[data-rp-compact]').onclick=()=>{screen.close();closeCurrent();memoryDialog.close()};
+      window.addEventListener('pagehide',()=>{if(current)b.closeSignal('close',{id:current,client})});
+      document.addEventListener('opengym:language',language);
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visible)refresh()});
+      setInterval(()=>{if(visible&&!document.hidden)refresh()},1500);
+      refresh();
+    },
+    onOpen(){visible=true;refresh()},
+    onClose(){visible=false;screen?.close();closeCurrent()}
+  });
+})();

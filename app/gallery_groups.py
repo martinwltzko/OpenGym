@@ -23,6 +23,13 @@ class GalleryGroups:
                     scope TEXT NOT NULL, item TEXT NOT NULL, position INTEGER NOT NULL,
                     PRIMARY KEY(scope,item)
                 );
+                CREATE TABLE IF NOT EXISTS gallery_chat_groups (
+                    scope TEXT PRIMARY KEY, title TEXT NOT NULL,
+                    group_id TEXT NOT NULL REFERENCES gallery_groups(id) ON DELETE CASCADE
+                );
+                CREATE TABLE IF NOT EXISTS gallery_chat_assets (
+                    image TEXT PRIMARY KEY, scope TEXT NOT NULL
+                );
             """)
 
     def snapshot(self):
@@ -30,6 +37,29 @@ class GalleryGroups:
             return [{"id": identity, "name": name, "created_at": created,
                 "images": [r[0] for r in db.execute("SELECT image FROM gallery_members WHERE group_id=? ORDER BY image", (identity,))]}
                 for identity, name, created in db.execute("SELECT id,name,created_at FROM gallery_groups")]
+
+    def assign_chat(self, scope, title, image):
+        """Group a chat's new images once; respect later manual moves or dissolution."""
+        if not isinstance(scope,str) or not re.fullmatch(r'(?:chat|roleplay):[0-9a-f]{32}',scope):
+            raise ValueError('Ungültiges Gespräch für die Bildgruppe.')
+        if self.kind(self.validate_image(image))!='images':raise ValueError('Bitte ein Bild wählen.')
+        title=str(title).strip()[:80] or 'Chat'
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM gallery_chat_assets WHERE image=?',(image,)).fetchone():return
+            db.execute('INSERT INTO gallery_chat_assets VALUES (?,?)',(image,scope))
+            if db.execute('SELECT 1 FROM gallery_members WHERE image=?',(image,)).fetchone():return
+            row=db.execute('SELECT group_id,title FROM gallery_chat_groups WHERE scope=?',(scope,)).fetchone()
+            if row:
+                identity,old_title=row
+                db.execute('UPDATE gallery_groups SET name=? WHERE id=? AND name=?',(title,identity,old_title))
+                db.execute('UPDATE gallery_chat_groups SET title=? WHERE scope=?',(title,scope))
+            else:
+                identity=uuid.uuid4().hex
+                db.execute('INSERT INTO gallery_groups VALUES (?,?,?)',(identity,title,time.time()))
+                db.execute('INSERT INTO gallery_chat_groups VALUES (?,?,?)',(scope,title,identity))
+            db.execute('INSERT INTO gallery_members VALUES (?,?)',(image,identity))
+        return identity
 
     @staticmethod
     def _ordered(items, ranks):

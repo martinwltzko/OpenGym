@@ -109,10 +109,11 @@ dist/
 /OpenGym-source.zip
 /OpenGym.bundle
 
-# Only the bundled example plugin ZIP is distributed with this repository.
+# Only bundled plugin ZIPs are distributed with this repository.
 # Editable plugin source under /plugins/src and the plugin docs stay tracked.
 /plugins/*.zip
 !/plugins/tts-dialogue.zip
+!/plugins/roleplay.zip
 
 # Optional upstream demonstration photographs.
 /app/models/moss_source/assets/images/

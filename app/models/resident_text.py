@@ -50,6 +50,13 @@ class ResidentTextEngine:
             lambda text, state: result.append(text) if state["status"] == "complete" else None)
         return result[-1], metrics
 
+    def generate_background(self, messages, max_tokens, context, update, response_format=None):
+        """Bounded plugin instructions and memory tasks share the warm CPU context."""
+        return self.cpu.generate(messages, max_tokens, .1, context, update, response_format=response_format)
+
+    def release_background(self):
+        return self.cpu.unload()
+
     def generate(self, messages, max_tokens, temperature, context, update):
         return self.gpu.generate(messages, max_tokens, temperature, context, update)
 

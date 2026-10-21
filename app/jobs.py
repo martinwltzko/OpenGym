@@ -182,6 +182,7 @@ class StudioJobs:
     def _run(self, context, work, cleanup):
         phase = "completed"
         description = {"chat": "Antwort fertig.", "coding": "Coding-Auftrag abgeschlossen.",
+                       "memory": "Erinnerungen gespeichert.",
                        "audio": "Sprachausgabe fertig. WAV und Metadaten wurden gespeichert.",
                        "sound": "Audio fertig. WAV und Metadaten wurden gespeichert."}.get(
                            self.state.get("kind"), "Generation complete. Images are saved in Recent images.")
@@ -272,7 +273,7 @@ class StudioJobs:
     def _preview(self, job_id, path, step, total):
         with self.lock:
             if self.state["id"] == job_id and self.state["phase"] == "running":
-                self.state["preview"] = {"revision": f"{job_id}:{path}", "image_path": str(path),
+                self.state["preview"] = {"revision": f"{job_id}:{step}", "image_path": str(path),
                                          "step": int(step), "total": int(total)}
 
 

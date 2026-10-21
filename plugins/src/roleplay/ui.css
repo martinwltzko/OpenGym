@@ -1,0 +1,33 @@
+#panel-plugin-roleplay .rp-inbox{padding:0;overflow:hidden;min-height:280px}
+#panel-plugin-roleplay .rp-list{display:grid}
+#panel-plugin-roleplay .conversation-row{border-bottom:1px solid var(--line);width:100%;min-width:0}
+#panel-plugin-roleplay .conversation-row:last-child{border:0}
+#panel-plugin-roleplay .avatar svg,#roleplay-thread .avatar svg{width:22px;height:22px}
+#panel-plugin-roleplay .rp-list-state{max-width:110px;font-size:11px;color:var(--muted);line-height:1.4;text-align:right}
+#roleplay-thread .rp-chevron{color:var(--muted);font-size:18px}
+#roleplay-thread .rp-status{margin:0}
+#roleplay-thread .rp-muted{display:block;font-size:11px;margin-top:8px;color:var(--muted)}
+#roleplay-thread .rp-image{display:block;margin:12px 0 0;padding:0;width:min(100%,440px);border:0;border-radius:12px;overflow:hidden;background:var(--bg);cursor:zoom-in}
+#roleplay-thread .rp-image img{display:block;width:100%;height:auto;max-height:55dvh;object-fit:contain}
+#roleplay-thread .rp-live-picture{margin-top:12px;max-width:440px}
+#roleplay-thread .rp-live-picture img{display:block;width:100%;height:auto;max-height:45dvh;object-fit:contain;border-radius:12px;background:var(--bg)}
+#roleplay-thread .rp-live-picture small{display:block;color:var(--muted);font-size:11px;margin-top:6px}
+#roleplay-thread .rp-request{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;line-height:1.5}
+#roleplay-thread .rp-request svg{width:20px;height:20px}
+#roleplay-thread .rp-request>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+#roleplay-thread .rp-request small{display:block;color:var(--muted)}
+#roleplay-thread .thread-back{font-size:24px}
+#roleplay-thread>[data-rp-memory]{flex-shrink:0}
+#roleplay-preferences .rp-form,#roleplay-preferences .rp-models{display:grid;gap:17px}
+#roleplay-preferences .rp-form label{display:grid;gap:8px;font-size:13px;color:var(--text);min-width:0}
+#roleplay-preferences :is(input:not([type=checkbox]),textarea,select){width:100%;min-width:0;padding:11px 12px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--field-fill);color:var(--text)}
+#roleplay-preferences .rp-models>label{margin-top:16px}
+#roleplay-preferences summary{font-size:13px;color:var(--muted)}
+#roleplay-preferences .rp-form .rp-check{display:flex;align-items:center;gap:10px}
+#roleplay-preferences input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+:is(#roleplay-preferences,#roleplay-memory) .rp-form-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;padding-bottom:4px}
+#roleplay-memory .rp-memory-summary{white-space:pre-wrap;font-size:15px;line-height:1.65;overflow-wrap:anywhere;margin-block:16px}
+#roleplay-memory .rp-memory-path{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;margin-block:18px}
+#roleplay-memory pre{font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:12px;background:var(--field-fill)}
+#roleplay-memory .rp-memory-status{font-size:12px;color:var(--muted)}
+@media(max-width:640px){#panel-plugin-roleplay .plugin-back{margin-bottom:16px}#panel-plugin-roleplay .rp-list-state{max-width:70px;font-size:10px}#panel-plugin-roleplay .conversation-row{padding:18px 14px}}

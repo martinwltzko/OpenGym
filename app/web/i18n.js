@@ -3,6 +3,25 @@
 (() => {
   'use strict';
   const entries = `
+Rollenspiel|Rollenspiel|Roleplay
+Neues Rollenspiel|Neues Rollenspiel|New roleplay
+Geschichten mit eigenem JSON-Gedächtnis, Instruct-Anfragen und Bildern im Gespräch.|Geschichten mit eigenem JSON-Gedächtnis, Instruct-Anfragen und Bildern im Gespräch.|Stories with JSON memory, instruct requests and images in the conversation.
+Erinnerungen werden komprimiert …|Erinnerungen werden komprimiert …|Compacting memory …
+Erinnerungen gespeichert.|Erinnerungen gespeichert.|Memory saved.
+Instruct-Modell arbeitet …|Instruct-Modell arbeitet …|Instruct model is working …
+Instruct-Modell|Instruct-Modell|Instruct model
+Bildmodell|Bildmodell|Image model
+Bildqualität|Bildqualität|Image quality
+Standard · 1024 px · 50 Schritte|Standard · 1024 px · 50 Schritte|Standard · 1024 px · 50 steps
+Kompakt · 768 px · 50 Schritte|Kompakt · 768 px · 50 Schritte|Compact · 768 px · 50 steps
+Entwurf · 512 px · 20 Schritte|Entwurf · 512 px · 20 Schritte|Draft · 512 px · 20 steps
+Bildanfragen erlauben|Bildanfragen erlauben|Allow image requests
+Anfragen speichern|Anfragen speichern|Save request settings
+Nur auf ausdrücklichen Bildwunsch. Pro Gespräch gespeichert; in temporären Chats deaktiviert.|Nur auf ausdrücklichen Bildwunsch. Pro Gespräch gespeichert; in temporären Chats deaktiviert.|Only for explicit image requests. Saved per conversation; disabled in temporary chats.
+Bild öffnen|Bild öffnen|Open image
+Bild eingereiht|Bild eingereiht|Image queued
+Bild wird erzeugt …|Bild wird erzeugt …|Generating image …
+Bildanfrage fehlgeschlagen|Bildanfrage fehlgeschlagen|Image request failed
 Antwort entsteht …|Antwort entsteht …|Writing a reply …
 Gespräch|Gespräch|Conversation
 Nachricht schreiben …|Nachricht schreiben …|Write a message …
@@ -545,7 +564,7 @@ Stimmenprofil gespeichert. Die eigene Hörprobe wird jetzt erzeugt.|Stimmenprofi
         [/^vor (\d+) (?:Tagen|Tag)$/, m => en ? `${m[1]} days ago` : key],
         [/^(.+) · (\d+(?:[.,]\d+)?) s$/, m => `${translate(m[1], language, true)} · ${en ? m[2].replace(',', '.') : m[2].replace('.', ',')} s`],
         [/^(\d+) Aufnahmen$/, m => en ? `${m[1]} recordings` : key],
-        [/^(\d+) Bilder$/, m => en ? `${m[1]} images` : key],
+        [/^(\d+) Bilder$/, m => en ? `${m[1]} ${m[1]==='1'?'image':'images'}` : m[1]==='1'?'1 Bild':key],
         [/^(\d+(?:\.\d+)?) Sekunden$/, m => en ? `${m[1]} seconds` : key],
         [/^(.+?) · (\d+) Sprachen( · (\d+)\/(\d+) bereit)?$/, m => en ? `${translate(m[1], 'en')} · ${m[2]} languages${m[3] ? ` · ${m[4]}/${m[5]} ready` : ''}` : key],
         [/^(.+) · lokal$/, m => en ? `${m[1]} · local` : key],

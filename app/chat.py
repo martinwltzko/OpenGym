@@ -34,6 +34,7 @@ class ChatService:
         self.current = self.store.preference("current")
         self.active_conversation = None
         self.on_reply = None
+        self.requests = None
         deleted = self.store.deleted()
         for path in self.directory.glob("*.meta"):
             try:
@@ -61,6 +62,10 @@ class ChatService:
                 if message.get("status") in ("loading", "streaming"):
                     message["status"] = "interrupted"
                     interrupted = True
+                for request in message.get('requests',[]):
+                    if request['status'] in ('queued','running'):
+                        request.update(status='interrupted',error='OpenGym wurde beendet.')
+                        interrupted=True
             if interrupted:
                 self._save(conversation["id"])
 
@@ -134,6 +139,10 @@ class ChatService:
             if self.active_conversation == conversation_id and self.jobs.state["active"] and self.jobs.state.get("kind") == "chat":
                 self.jobs.cancel(self.jobs.state["id"])
             conversation = self.conversations[conversation_id]
+            for message in conversation['messages']:
+                for request in message.get('requests',[]):
+                    if request['status'] in ('queued','running') and request.get('job_id'):
+                        self.jobs.cancel(request['job_id'])
             if not conversation.get("temporary"):
                 self.store.delete(conversation_id)
                 for suffix in (".md", ".meta", ".tmp", ".md.tmp"):
@@ -182,7 +191,8 @@ class ChatService:
                     elif status in ("cancelled", "interrupted"):
                         content += "\n\n*Reply stopped.*"
                 if content:
-                    messages.append({"role": message["role"], "content": content})
+                    messages.append({"role": message["role"], "content": content,
+                        'requests':copy.deepcopy(message.get('requests',[])),'request_error':message.get('request_error','')})
             last = next((message for message in reversed(conversation["messages"]) if message["role"] == "assistant"), {})
             metrics = last.get("metrics", {})
             temporary = conversation.get("temporary", False)
@@ -194,7 +204,8 @@ class ChatService:
                     "choices": choices, "conversations": conversations,
                     "messages": copy.deepcopy(messages), "detail": detail, "temporary": temporary, "installed": self.engine.installed(),
                     "export_file": str(self.directory / f"{conversation_id}.md") if conversation["messages"] and not temporary else None,
-                    "download_status": self.engine.download_status() if hasattr(self.engine, "download_status") else ""}
+                    "download_status": self.engine.download_status() if hasattr(self.engine, "download_status") else "",
+                    "requests_profile":self.requests.profile(conversation) if self.requests else None}
 
     def resolve_engine(self, model=None):
         return self.engine_factory(model) if self.engine_factory else self.engine
@@ -226,7 +237,15 @@ class ChatService:
                     if not conversation["messages"]:
                         conversation["title"] = text[:55] + ("…" if len(text) > 55 else "")
                     conversation["messages"].append({"role": "user", "content": text})
-                    history = [{"role": "system", "content": SYSTEM.replace(MODEL_NAME, getattr(engine, "model_name", MODEL_NAME))}] + [
+                    system=SYSTEM.replace(MODEL_NAME, getattr(engine, "model_name", MODEL_NAME))
+                    if self.requests and self.requests.profile(conversation)['enabled']:
+                        system=(f"You are {getattr(engine,'model_name',MODEL_NAME)}, the local assistant in OpenGym. Reply in the user's language. "
+                            "OpenGym CAN generate images locally with the selected image model. A separate image planner executes "
+                            "the user's explicit picture requests automatically after your reply and shows the image in this conversation. "
+                            "When asked for an image, briefly acknowledge that you will create it. Do not say you cannot create or show images, "
+                            "and do not offer a text description instead. The picture will appear once generation finishes. "
+                            "Do not print tool calls or claim the image has already finished. You have no shell or file access.")
+                    history = [{"role": "system", "content": system}] + [
                         {"role": m["role"], "content": m["content"]} for m in conversation["messages"] if m["content"]]
                     answer = {"role": "assistant", "content": "", "status": "loading", "metrics": {},
                               "model": getattr(engine, "model_name", MODEL_NAME), "provider": model,
@@ -250,6 +269,7 @@ class ChatService:
                         self.release_images()
                     context.check()
                     engine.generate(history, max_tokens, temperature, context, update)
+                    if self.requests:self.requests.after_reply(conversation_id,text,answer,context)
                     if self.on_reply:
                         try:
                             self.on_reply(conversation_id)

@@ -184,7 +184,7 @@ class LlmEngine:
             # Keep the system instruction and most recent complete exchanges.
             del messages[1:3]
 
-    def generate(self, messages, max_tokens, temperature, context, update):
+    def generate(self, messages, max_tokens, temperature, context, update, response_format=None):
         with self.lock:
             self.ensure(context)
             context.report(0.05, desc="Reading your conversation…")
@@ -194,6 +194,8 @@ class LlmEngine:
                 "temperature": temperature, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
                 "presence_penalty": 1.5, "chat_template_kwargs": {"enable_thinking": False}}
             payload.update(self.settings.get("sampling", {}))
+            if response_format is not None:
+                payload["response_format"] = response_format
             events = queue.Queue()
             stopped = threading.Event()
 

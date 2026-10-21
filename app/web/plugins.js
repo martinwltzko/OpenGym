@@ -34,13 +34,24 @@ window.OpenGymPlugins={
       upload:form=>api('plugins/'+id+'/upload',form),
       download:token=>'/api/plugins/'+id+'/download/'+encodeURIComponent(token),
       toast,action,escape:esc,icon,
-      navigate:route=>setTab(route)};
+      formatMessage,viewImage:picture=>window.OpenGymImageViewer?.open(picture),
+      navigate:route=>setTab(route),
+      closeSignal:(action,data)=>fetch('/api/plugins/'+id+'/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),keepalive:true}).catch(()=>{}),
+      conversation:options=>{
+        let handle;
+        const attach=()=>handle=window.OpenGymConversations.register('plugin-'+id,options);
+        if(window.OpenGymConversations)attach();else document.addEventListener('opengym:conversation-ready',attach,{once:true});
+        return {open:()=>handle?.open(),close:()=>handle?.close()};
+      }};
     definition.mount(panel,bridge);
-    document.addEventListener('opengym:tab',e=>{if(e.detail==='plugin-'+id)definition.onOpen?.()});
+    let visible=false;
+    document.addEventListener('opengym:tab',e=>{const next=e.detail==='plugin-'+id;if(visible&&!next)definition.onClose?.();if(next&&!visible)definition.onOpen?.();visible=next;});
     updatePluginNavigation();
+    if(pendingPluginRoute==='plugin-'+id){const route=pendingPluginRoute;pendingPluginRoute=null;setTab(route);}
   }
 };
 const loadingPluginUIs=new Set();
+let pendingPluginRoute=initialPluginRoute;
 function syncPluginUIs(items){
   enabledPluginUIs.clear();items.filter(item=>item.enabled).forEach(item=>enabledPluginUIs.set(item.id,item));
   renderPluginHubs();

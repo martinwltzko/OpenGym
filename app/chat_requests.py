@@ -1,0 +1,84 @@
+"""Optional per-conversation local instruction tools, independent of chat generation."""
+import copy
+import uuid
+from types import SimpleNamespace
+
+from app.model_tasks import ModelTasks, IMAGE_QUALITY
+from app.paths import PROJECT
+
+
+class ConversationRequests:
+    def __init__(self, chat, models, prepare):
+        self.chat,self.models=chat,models
+        self.tasks=ModelTasks(SimpleNamespace(id='chat',root=PROJECT,outputs=chat.directory,
+            media_prefix='/api/media/Qwen/',models=models,prepare=prepare))
+        for identity,conversation in chat.conversations.items():
+            requests=[r for m in conversation['messages'] for r in m.get('requests',[]) if r.get('url')]
+            if requests:self.tasks.group_images('chat:'+identity,conversation['title'],requests)
+
+    def profile(self, conversation):
+        defaults=self.models.snapshot()['defaults']
+        profile=copy.deepcopy(conversation.get('requests_profile',{
+            'enabled':False,'instruct_model':defaults['orchestration'],'image_model':defaults['text_to_image']}))
+        profile.setdefault('image_quality','standard')
+        return profile
+
+    def configure(self, identity, data):
+        with self.chat.jobs.lock,self.chat.lock:
+            conversation=self.chat.conversations.get(identity)
+            if not conversation:raise ValueError('Gespräch nicht verfügbar.')
+            if self.chat.jobs.state['active'] and self.chat.active_conversation==identity:
+                raise ValueError('Bitte zuerst die laufende Antwort abschließen oder stoppen.')
+            profile={'enabled':data.get('enabled') is True,'instruct_model':data.get('instruct_model'),
+                'image_model':data.get('image_model'),'image_quality':data.get('image_quality','standard')}
+            if profile['image_quality'] not in IMAGE_QUALITY:raise ValueError('Ungültige Bildqualität.')
+            for key,role in [('instruct_model','chat'),('image_model','text_to_image')]:
+                if not profile[key]:raise ValueError('Bitte ein lokales Modell wählen.')
+                self.models.spec(role,profile[key])
+                if profile['enabled'] and not self.models.engine(role,profile[key]).installed():
+                    raise ValueError('Bitte zuerst die gewählten Modelle installieren.')
+            if profile['enabled'] and conversation.get('temporary'):
+                raise ValueError('Bildanfragen benötigen ein gespeichertes Gespräch.')
+            conversation['requests_profile']=profile;self.chat._changed(identity)
+            return self.chat.snapshot(identity)
+
+    def after_reply(self, identity, user, answer, job):
+        with self.chat.lock:
+            conversation=self.chat.conversations.get(identity)
+            if not conversation or conversation.get('temporary'):return
+            profile=self.profile(conversation)
+        if not profile['enabled']:return
+        try:
+            requests=self.tasks.plan_image(profile['instruct_model'],user,answer['content'],job)
+            for request in requests:self.enqueue(identity,answer,profile,request)
+        except Exception as error:
+            job.check()
+            with self.chat.lock:
+                answer['request_error']=str(error)[:200];self.chat._changed(identity)
+
+    def enqueue(self, identity, answer, profile, request):
+        token=uuid.uuid4().hex
+        item=dict(request,id=token,status='queued')
+        with self.chat.lock:
+            if identity not in self.chat.conversations:return
+            answer.setdefault('requests',[]).append(item);self.chat._changed(identity)
+        def cancelled():
+            with self.chat.lock:item['status']='cancelled';self.chat._changed(identity)
+        def work(job):
+            try:
+                with self.chat.lock:
+                    if identity not in self.chat.conversations:return
+                    item['status']='running';self.chat._changed(identity)
+                result=self.tasks.image(profile['image_model'],request['prompt'],job,token,
+                    group=('chat:'+identity,self.chat.conversations[identity]['title']),quality=profile.get('image_quality','standard'))
+                with self.chat.lock:item.update(result,status='complete');self.chat._changed(identity)
+            except Exception as error:
+                with self.chat.lock:
+                    item.update(status='cancelled' if job.cancelled.is_set() else 'failed',error=str(error)[:200])
+                    self.chat._changed(identity)
+                raise
+        try:
+            result=self.chat.jobs.submit('Chat · Bild',self.chat.conversations[identity]['title'],0,work,lambda:None,on_cancel=cancelled)
+            with self.chat.lock:item['job_id']=result.get('submission',result)['id'];self.chat._changed(identity)
+        except Exception as error:
+            with self.chat.lock:item.update(status='failed',error=str(error)[:200]);self.chat._changed(identity)

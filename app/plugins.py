@@ -69,6 +69,9 @@ class PluginManager:
         with self.studio.settings.lock:
             self.studio.settings.preferences.setdefault('plugins',{})[identity]=bool(enabled)
             self.studio.settings._save_preferences()
+        if not enabled and identity in self.loaded:
+            callback=getattr(self.loaded[identity]['service'],'on_disable',None)
+            if callback: callback()
         return self.snapshot()
 
     def _load(self, identity):
@@ -78,6 +81,12 @@ class PluginManager:
             digest=hashlib.sha256(manifest['archive'].read_bytes()).hexdigest()
             if identity in self.loaded and self.loaded[identity]['digest']==digest:
                 return self.loaded[identity]
+            previous=self.loaded.get(identity)
+            if previous:
+                if self.studio.settings.preferences.get('plugins',{}).get(identity):
+                    raise ValueError('Plugin wurde aktualisiert. Bitte zuerst ausschalten und danach wieder einschalten.')
+                shutdown=getattr(previous['service'],'shutdown',None)
+                if shutdown:shutdown()
             directory=self.root/'data/plugin-cache'/identity/digest
             if not (directory/manifest['entry']).is_file():
                 directory.mkdir(parents=True,exist_ok=True)
@@ -122,4 +131,7 @@ class PluginContext:
         self.outputs.mkdir(parents=True,exist_ok=True)
         self.models=self.studio.models
         self.jobs=self.studio.jobs
+        from app.model_tasks import ModelTasks
+        self.tasks=ModelTasks(self)
     def prepare(self, engine): self.studio.prepare_engine(engine)
+    def enabled(self): return bool(self.studio.settings.preferences.get('plugins',{}).get(self.id))
