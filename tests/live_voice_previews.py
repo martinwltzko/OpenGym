@@ -23,7 +23,7 @@ while time.monotonic()<deadline:
     state=call('state')['job']
     data=call('voice/contacts')['items']
     count=sum(len(c['previews']) for c in data)
-    status=f"{count}/{sum(len(c['languages']) for c in data)} · {state['description']}"
+    status=f"{count}/{sum(len(c['languages']) for c in data)} Â· {state['description']}"
     if status!=last:print(status,flush=True);last=status
     if not state['active']:
         assert all(len(c['previews'])==len(c['languages']) for c in data),data
@@ -34,7 +34,7 @@ while time.monotonic()<deadline:
                 assert preview['duration']>0
         result={'passed':True,'contacts':len(data),'previews':count,'all_languages_ready':True,
             'per_contact':{c['name']:list(c['previews']) for c in data}}
-        (ROOT/'TTS'/'logs'/'language-previews-check.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
+        (ROOT/'inference'/'TTS'/'logs'/'language-previews-check.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
         print(json.dumps(result,ensure_ascii=False),flush=True)
         break
     time.sleep(2)

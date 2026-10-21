@@ -7,6 +7,8 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0,str(ROOT))
+from app.model_files import installation_manifest
 
 
 def report(progress, description):
@@ -113,7 +115,7 @@ def main():
             "parameters": params, "duration": len(audio)/rate, "sample_rate": rate,
             "channels": audio.shape[1], "generation_seconds": round(time.monotonic()-started, 2),
             "weights": spec["settings"]["weights"]}
-        manifest = ROOT / spec["settings"]["weights"] / "opengym-manifest.json"
+        manifest = installation_manifest(ROOT / spec["settings"]["weights"])
         if manifest.is_file():
             lock = json.loads(manifest.read_text(encoding="utf-8"))
             meta["revision"] = lock.get("revision")

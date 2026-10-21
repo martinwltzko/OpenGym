@@ -91,7 +91,7 @@ def add_editor(before_edit=None, shared_library=False, jobs=None, job_response=N
             if not instruction or not instruction.strip():
                 raise ValueError("Describe the change you want to make.")
             if not ready():
-                raise ValueError("Qwen is still installing. Run Qwen-Image/Install.bat to finish or resume.")
+                raise ValueError("Qwen is still installing. Use Settings > Models to finish or resume.")
             if before_edit:
                 before_edit()
             chosen_seed = secrets.randbelow(2**32) if randomize else int(seed)

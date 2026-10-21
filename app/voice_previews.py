@@ -45,7 +45,7 @@ class VoicePreviews:
                     if record["preview_fingerprint"] != contact["fingerprint"]:
                         continue
                 elif contact["mode"] == "clone":
-                    reference = PROJECT / "TTS" / "voices" / (identity+".wav")
+                    reference = PROJECT / "inference/TTS" / "voices" / (identity+".wav")
                     if (record.get("reference_text") != contact["config"]["transcript"]
                             or meta.stat().st_mtime < reference.stat().st_mtime):
                         continue
@@ -74,7 +74,7 @@ class VoicePreviews:
                         "text":TEXTS[language],"instruct":"","is_preview":True,"contact_id":contact["id"],
                         "contact_name":contact["name"],"preview_fingerprint":contact["fingerprint"]}
                     if contact["mode"] == "clone":
-                        request.update(reference=str(PROJECT/"TTS"/"voices"/(contact["id"]+".wav")),
+                        request.update(reference=str(PROJECT/"inference/TTS"/"voices"/(contact["id"]+".wav")),
                             reference_text=contact["config"]["transcript"],profile_id=contact["id"],profile_name=contact["name"])
                     requests.append(request)
             if not requests:

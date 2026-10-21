@@ -8,4 +8,4 @@ Unterordner und ZIPs ohne gültige `plugin.json` werden nicht als Plugin geladen
 Nach dem Einschalten erscheint die App unter **Audio → Plugins → Dialogue Batch**. Das Originalprojekt wird zur Laufzeit nicht benötigt.
 
 Aufbau, Backend-/UI-Schnittstellen und Beispiel: [Plugin-Entwicklerdokumentation](../docs/plugins.md).
-Quellen liegen unter `plugin_sources/`; `python build-plugins.py` baut die ZIPs neu.
+Quellen liegen unter `plugins/src/`; `python scripts/build-plugins.py` baut die ZIPs neu.

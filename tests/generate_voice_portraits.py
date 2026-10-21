@@ -39,7 +39,7 @@ for c in contacts():
     appearance=descriptions.get(c.get("speaker"),"a friendly fictional person with copper rimmed glasses, shoulder length auburn hair and a moss green jacket, pale gold background")
     tag="OpenGym voice contact "+c["id"]+". "
     prompt=tag+"Replace the silhouette with a polished editorial illustration portrait of "+appearance+". Head and shoulders, centered, face fully visible, square avatar composition. Distinct expressive facial features, soft studio lighting, subtle painterly texture. One fictional person only. No text, no letters, no watermark, no frame."
-    job=call("edit",{"images":[source],"prompt":prompt,"size":"Preview · 768","steps":10,"randomize":False,"seed":1400+len(pending)})
+    job=call("edit",{"images":[source],"prompt":prompt,"size":"Preview Â· 768","steps":10,"randomize":False,"seed":1400+len(pending)})
     pending[c["id"]]=tag
     print("QUEUED "+c["name"]+" "+str(job.get("submission",{})),flush=True)
 deadline=time.monotonic()+7200

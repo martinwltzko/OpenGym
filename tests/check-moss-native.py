@@ -12,8 +12,8 @@ def get(route):
     result=session.get(url+route,timeout=20);result.raise_for_status();return result.json()
 if get('state')['job']['active']:raise RuntimeError('A user job is active.')
 response=session.post(url+'generate',json={'prompt':'A red ceramic teapot beside a green plant, soft window light.',
-    'size':'Draft · 512','ratio':'1:1','steps':2,'cfg':3,'randomize':False,'seed':4291,'count':1,'negative':'',
-    'memory':'Low memory · recommended for 12 GB','model':'moss-sft'},timeout=30)
+    'size':'Draft \u00b7 512','ratio':'1:1','steps':2,'cfg':3,'randomize':False,'seed':4291,'count':1,'negative':'',
+    'memory':'Low memory \u00b7 recommended for 12 GB','model':'moss-sft'},timeout=30)
 response.raise_for_status();identity=response.json()['id'];deadline=time.monotonic()+900;description='';preview=False
 while time.monotonic()<deadline:
     state=get('state')['job']

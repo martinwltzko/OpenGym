@@ -72,7 +72,7 @@ def create(context):
 | --- | --- |
 | `api_version`, `id`, `root` | Version, Plugin-ID und OpenWeights-Pfad als `Path` |
 | `data` | Eigenes bereits angelegtes Verzeichnis unter `data/plugin-data/` |
-| `outputs` | Zentrales `outputs/`; Medien unter passendem Modellordner ablegen |
+| `outputs` | Eigenes Verzeichnis `outputs/plugins/<id>/`, bereits angelegt; ausschließlich Plugin-Ausgaben hier speichern |
 | `models.spec(role, identity)` | Kopie der gewählten lokalen Anbieter-Konfiguration |
 | `models.engine(role, identity)` | Adapter; Konstruktion lädt keine Gewichte |
 | `jobs.submit(label, prompt, seed, work, cleanup, kind=...)` | Gemeinsame FIFO-Warteschlange |
@@ -85,7 +85,7 @@ und `job.publish(label, images, files, message, seed)` verwenden. `cleanup` muss
 Abbruch Prozesse und VRAM freigeben. Keine eigenen parallelen GPU-Aufträge oder Hintergrund-Downloads starten.
 
 Für Batches akzeptiert `jobs.submit` zusätzlich `items=[{"id":"0", "label":"line.wav", "text":"…", "status":"queued"}]`.
-`job.item("0", status="running")` bzw. `status="completed", url="/api/media/TTS/line.wav"` aktualisiert
+`job.item("0", status="running")` bzw. `status="completed", url="/api/media/plugins/mein-plugin/line.wav"` aktualisiert
 einzelne WAV-Zeilen geräteübergreifend in der Warteschlange. `reused` markiert unveränderte Takes.
 Das Framework zeigt je 25 Einträge mit Blättern. Beim Abbruch werden offene Zeilen als abgebrochen markiert.
 `on_cancel=callback` wird nur beim Entfernen eines noch wartenden Auftrags aufgerufen; damit kann ein
@@ -134,13 +134,15 @@ führen. Kein globales Modell setzen. `mount` läuft einmal pro Seitenaufruf, `o
 Timer/Audio nur betreiben, solange das Panel sichtbar ist. Nutzerentwürfe beim Status-Polling erhalten.
 
 Für dasselbe Styling `card`, `composer`, `field-row`, `primary`, `secondary`, `text-button`, `icon-button`
-und `form-hint` verwenden. CSS nur unter `#panel-plugin-<id>` kapseln. Farben über `var(--ink)`,
-`var(--muted)`, `var(--line)` und `var(--accent)` beziehen. Bei höchstens 640 px einspaltig gestalten,
+und `form-hint` verwenden. CSS nur unter `#panel-plugin-<id>` kapseln. Farben über `var(--ink)` bzw.
+`var(--text)`, `var(--surface)`, `var(--bg)`, `var(--muted)`, `var(--line)` und `var(--accent)` beziehen,
+damit Hell, Dunkel und System automatisch unterstützt werden. Bilder nicht per CSS invertieren.
+Bei höchstens 640 px einspaltig gestalten,
 Eingabeschrift mindestens 16 px. OpenGyms Bottom-Navigation und sichere Bildschirmränder frei halten.
 
 ## Mitgeliefertes Beispiel: Dialogue Batch
 
-`plugin_sources/tts-dialogue/` enthält die übernommene CSV/XML-Analyse und den Render-Schlüssel des
+`plugins/src/tts-dialogue/` enthält die übernommene CSV/XML-Analyse und den Render-Schlüssel des
 vorhandenen Qwen3-TTS-Projekts sowie OpenGym-Backend und Oberfläche. Kein Verweis auf den ursprünglichen
 Projektordner ist zur Laufzeit nötig. Unter **Audio → Plugins → Dialogue Batch**:
 
@@ -153,12 +155,18 @@ Projektordner ist zur Laufzeit nötig. Unter **Audio → Plugins → Dialogue Ba
    Abbruch erhalten. Unter Batches kann die Konfiguration erneut geöffnet werden; unveränderte verfügbare
    Takes werden anhand der effektiven Sprachparameter wiederverwendet.
 6. ZIP herunterladen: WAVs nach Figur/Dialog/Variablen, `manifest.csv`, `manual_lines.csv`, `batch.json`
-   und Originalexport. Die eigentlichen Dateien bleiben flach unter `outputs/TTS/` mit je einer `.meta`.
+   und Originalexport. Die eigentlichen Dateien bleiben flach unter `outputs/plugins/tts-dialogue/` mit je einer `.meta`.
    Die exportierte Verzeichnisstruktur entsteht nur innerhalb des ZIPs.
 
 Neue Klonprofile werden in OpenGyms Voice-App angelegt und stehen dann in der Figuren-Auswahl bereit.
 Die Integration installiert weder einen zweiten Webserver noch zusätzliche Modelle.
 
-ZIP neu bauen: mit OpenGyms privatem Python `build-plugins.py` ausführen. Das gepackte Beispiel liegt
+Der TTS-Adapter akzeptiert für diese Integration `output_plugin=context.id` im Batch-Request. Damit schreibt
+schon der Worker WAV und `.meta` direkt ins Plugin-Verzeichnis. Veröffentlichte Dateien verwenden
+`/api/media/plugins/<id>/<dateiname>`. Dieser Ausgabezugriff bleibt auch bei deaktiviertem Plugin erhalten;
+Plugin-Code, UI-Assets und Aktionen werden weiterhin gesperrt. Installationsbelege gehören unter `data/`,
+Modellgewichte ausschließlich unter `models/<modellname>/`; keine Laufzeit oder Infrastruktur in `models/` ablegen.
+
+ZIP neu bauen: mit OpenGyms privatem Python `scripts/build-plugins.py` ausführen. Das gepackte Beispiel liegt
 bereits unter `plugins/tts-dialogue.zip`. ZIPs, Quellen und diese Dokumentation können mit dem
 Quell-Repository geteilt werden; persönliche Plugin-Daten bleiben ausgeschlossen.

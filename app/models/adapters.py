@@ -24,7 +24,7 @@ class MossAdapter:
         import torch
         from gradio_app import GenerationConfig
         if not torch.cuda.is_available():
-            raise RuntimeError("CUDA ist nicht verfügbar. MOSS/Diagnose.bat prüfen.")
+            raise RuntimeError("CUDA ist nicht verfügbar. NVIDIA-Treiber und inference/MOSS/diagnose.py prüfen.")
         GenerationConfig(**request).validate()
 
     def generate(self, request, progress, preview=None):
@@ -36,19 +36,19 @@ class MossAdapter:
 
 
 def qwen_image(spec):
-    sys.path.insert(0, str(ROOT / "Qwen-Image"))
+    sys.path.insert(0, str(ROOT / "inference" / "Qwen-Image"))
     from qwen_backend import Editor
     return Editor(**spec.get("settings", {}))
 
 
 def llama_cpp(spec):
-    sys.path.insert(0, str(ROOT / "LLM"))
+    sys.path.insert(0, str(ROOT / "inference" / "LLM"))
     from llm_engine import LlmEngine
     return LlmEngine(**spec.get("settings", {}))
 
 
 def qwen_tts(spec):
-    from TTS.engine import VoiceEngine
+    from inference.TTS.engine import VoiceEngine
     return VoiceEngine(**spec.get("settings", {}))
 
 

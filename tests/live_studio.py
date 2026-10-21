@@ -67,7 +67,7 @@ def main():
         for key in ("url","meta_url"):
             response = http.get("http://127.0.0.1:7861"+item[key], timeout=20)
             assert response.status_code==200
-    print("Waiting for the automatic 60-second idle release…", flush=True)
+    print("Waiting for the automatic 60-second idle releaseâ€¦", flush=True)
     deadline = time.monotonic()+90
     while time.monotonic()<deadline:
         state = call("state", phone=True)
@@ -90,7 +90,7 @@ def main():
     report = {"passed":True,"shared_queue_order":seen,"removed_queued_job_did_not_run":True,
         "live_previews":previews,"voice_previews":len(voices["previews"]),"gallery_total":final["total"],
         "idle_workers_stopped":True,"idle_resources":state["resources"],"stages":stages}
-    (ROOT/"MOSS"/"logs"/"social-studio-check.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    (ROOT/"inference"/"MOSS"/"logs"/"social-studio-check.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False),flush=True)
 
 

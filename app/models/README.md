@@ -6,7 +6,7 @@
 
 ## Ein vorhandenes Modell austauschen
 
-1. Gewichte in einen eigenen Unterordner des passenden Modellpakets legen.
+1. Gewichte in einen eigenen Unterordner von `models/` im OpenWeights-Root legen.
 2. In `data/models.json` den Anbieter kopieren, eine neue ID und Bezeichnung vergeben und seine `settings` anpassen.
 3. OpenGym öffnen: **Einstellungen → Modelle → Konfiguration neu einlesen**. Ein laufender Auftrag muss zuerst beendet werden. Alternativ OpenGym neu starten. Kompatible lokale Gewichte können dort auch über **Modell hinzufügen** registriert werden.
 4. Ein Standardmodell festlegen und bei Bedarf in jeder App ein anderes installiertes Modell auswählen. Wartende Aufträge behalten die bei ihrer Einreihung gewählten Parameter und ihren Anbieter.
@@ -23,7 +23,7 @@ Einstellungen der mitgelieferten Adapter:
 | `qwen_tts` | `model_paths`: optionale lokale Verzeichnisse für `preset`, `design`, `clone` |
 | `audio` | `family`, `package`, `weights`, `output`, `max_duration`, `steps`; ACE-Step zusätzlich `diffusion_model`, `language_model` |
 
-Chat-Manifeste verwenden dasselbe Format wie `LLM/model-manifest.json`: Modellname, GGUF-Datei, Größe und SHA-256. `destination` ist relativ zum Manifest. Die benachbarte `installation-ready.json` bestätigt mit `model_sha256` die vorher geprüfte Datei. Geeignete Chatvorlage und Tool-Unterstützung sind für OpenCode erforderlich.
+Chat-Manifeste verwenden dasselbe Format wie `inference/LLM/model-manifest.json`: Modellname, GGUF-Datei, Größe und SHA-256. `destination` ist relativ zum Manifest. Installationsbelege bleiben außerhalb von `models/`. Geeignete Chatvorlage und Tool-Unterstützung sind für OpenCode erforderlich.
 
 Gleiche Architektur bedeutet nicht automatisch kompatible Gewichte. Eine andere Modellfamilie erhält eine neue Factory in `adapters.py` und einen Adapter nach `contracts.py`; Oberfläche, HTTP-API und Auftragsverwaltung bleiben bestehen. Die Sprachkontakte und Bildparameter entsprechen den Fähigkeiten der derzeit installierten Familien.
 
@@ -31,7 +31,9 @@ Gleiche Architektur bedeutet nicht automatisch kompatible Gewichte. Eine andere 
 
 Der jetzige Installer installiert ausschließlich **Small SFX**, **Small Music** und **ACE-Step Turbo**. Medium wird nicht heruntergeladen.
 
-Bei einem späteren bewussten Wechsel kann `Audio/Install.bat --medium` Medium zusätzlich installieren. Danach den Small-Anbieter in der JSON-Konfiguration kopieren, `weights` auf `Audio/Stable-Audio/models/medium` und die Bezeichnung anpassen. `family` bleibt `stable_audio`; die Registry muss dafür nicht geändert werden. Medium auf dieser Windows/RTX-3060-Konfiguration anschließend separat testen.
+Bei einem späteren bewussten Wechsel kann Medium über den Modellkatalog installiert werden. Es liegt dann unter `models/Stable-Audio/medium`; `family` bleibt `stable_audio`. Medium auf dieser Windows/RTX-3060-Konfiguration anschließend separat testen.
+
+Alle Gewichte liegen unter `models/`, Infrastruktur und Installationsbelege außerhalb. Die private Laufzeit pro Modellfamilie kann bestehen bleiben, wenn ein Gewicht entfernt oder ersetzt wird. Die Anwendung selbst benötigt keine installierten Gewichte zum Starten.
 
 ## Ausgaben und Lebensdauer
 

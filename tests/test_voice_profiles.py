@@ -29,13 +29,13 @@ def audio_file(path,frequency=220):
 class Profiles(unittest.TestCase):
     def test_recording_can_create_update_and_assign_a_profile_with_cached_languages(self):
         with tempfile.TemporaryDirectory() as directory,ExitStack() as stack:
-            root=Path(directory);outputs=root/'outputs';voices=root/'TTS'/'voices'
-            reference=root/'TTS'/'cache'/'references'/'test.wav';audio_file(reference)
-            photo=root/'Qwen-Image'/'cache'/'image-previews'/'portrait.png'
+            root=Path(directory);outputs=root/'outputs';voices=root/'inference'/'TTS'/'voices'
+            reference=root/'inference'/'TTS'/'cache'/'references'/'test.wav';audio_file(reference)
+            photo=root/'inference'/'Qwen-Image'/'cache'/'image-previews'/'portrait.png'
             photo.parent.mkdir(parents=True);Image.new('RGB',(32,32),'purple').save(photo)
             silhouette=root/'app'/'web'/'branding'/'voice-reference.png'
             silhouette.parent.mkdir(parents=True);Image.new('RGB',(32,32),'gray').save(silhouette)
-            for module,key,value in [('app.api','ROOT',root/'MOSS'),('app.api','OUTPUTS',outputs),('app.api','VOICES',voices),
+            for module,key,value in [('app.api','ROOT',root/'inference'/'MOSS'),('app.api','OUTPUTS',outputs),('app.api','VOICES',voices),
                 ('app.voice_contacts','PROJECT',root),('app.voice_contacts','OUTPUTS',outputs),('app.voice_contacts','REGISTRY',root/'data'/'voice-contacts.json'),
                 ('app.voice_previews','PROJECT',root),('app.voice_previews','OUTPUTS',outputs)]:
                 stack.enter_context(patch(module+'.'+key,value))

@@ -49,7 +49,7 @@ async function loadAudio(){
     const install=data.installation,notice=$('#audio-install');
     notice.hidden=A.models.every(m=>m.installed);
     if(!notice.hidden){const fraction=install.file_total?Math.min(100,100*install.file_bytes/install.file_total):0;
-      notice.innerHTML=`<strong>${install.stage==='failed'?'Installation angehalten':'Audio wird installiert'}</strong><p>${esc(install.provider||'')} · ${esc(install.description||'Audio/Install.bat starten.')}</p>${install.file_total?`<p>${esc(install.file)} · ${(install.file_bytes/1e9).toFixed(2)} / ${(install.file_total/1e9).toFixed(2)} GB · maximal 8 MB/s</p><div class="progress"><span style="width:${fraction}%"></span></div>`:install.stage==='runtime'?`<p>${data.transfer?.actual_MBps?Number(data.transfer.actual_MBps).toFixed(1)+' MB/s · ':''}Limit: 8 MB/s</p><span class="spinner" aria-label="Laufzeit wird installiert"></span>`:''}`;
+      notice.innerHTML=`<strong>${install.stage==='failed'?'Installation angehalten':'Audio wird installiert'}</strong><p>${esc(install.provider||'')} · ${esc(install.description||'Unter Einstellungen → Modelle fortsetzen.')}</p>${install.file_total?`<p>${esc(install.file)} · ${(install.file_bytes/1e9).toFixed(2)} / ${(install.file_total/1e9).toFixed(2)} GB · maximal 8 MB/s</p><div class="progress"><span style="width:${fraction}%"></span></div>`:install.stage==='runtime'?`<p>${data.transfer?.actual_MBps?Number(data.transfer.actual_MBps).toFixed(1)+' MB/s · ':''}Limit: 8 MB/s</p><span class="spinner" aria-label="Laufzeit wird installiert"></span>`:''}`;
     }
     const clipsSignature=JSON.stringify(library.clips);
     if(A.signature!==clipsSignature){

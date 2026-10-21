@@ -33,7 +33,7 @@ def update_contact(identity, name=None, portrait=None):
         db.execute("INSERT OR IGNORE INTO voice_contacts(id) VALUES (?)", (identity,))
         if name is not None:
             db.execute("UPDATE voice_contacts SET name=? WHERE id=?", (name, identity))
-            profile = PROJECT / "TTS" / "voices" / (identity+".meta")
+            profile = PROJECT / "inference/TTS" / "voices" / (identity+".meta")
             if profile.is_file():
                 patch_profile(identity,name=name)
         if portrait is not None:
@@ -44,7 +44,7 @@ def patch_profile(identity, **values):
     if len(identity) != 32 or not identity.isalnum():
         raise ValueError("Stimmenprofil nicht verfügbar.")
     with LOCK:
-        path = PROJECT / "TTS" / "voices" / (identity+".meta")
+        path = PROJECT / "inference/TTS" / "voices" / (identity+".meta")
         record = json.loads(path.read_text(encoding="utf-8"))
         record.update(values)
         temporary = path.with_suffix(".tmp")
@@ -74,7 +74,7 @@ def contacts():
             "native_language": native, "preview_file": previews.get(speaker),
             "portrait": saved.get(identity, {}).get("portrait"), "config": {"model":MODEL_NAMES["preset"], "speaker":speaker},
             "fingerprint": "preset:"+speaker})
-    for path in (PROJECT / "TTS" / "voices").glob("*.meta"):
+    for path in (PROJECT / "inference/TTS" / "voices").glob("*.meta"):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
             reference = path.with_suffix(".wav")

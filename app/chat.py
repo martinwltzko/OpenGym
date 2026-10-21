@@ -18,7 +18,7 @@ class ChatService:
     def __init__(self, jobs, release_images, root=ROOT, engine=None, engine_factory=None, prepare_engine=None):
         self.jobs, self.release_images = jobs, release_images
         self.root = Path(root)
-        self.directory = (self.root.parent if self.root == ROOT else self.root) / "outputs" / "Qwen"
+        self.directory = (self.root.parents[1] if self.root == ROOT else self.root) / "outputs" / "Qwen"
         self.directory.mkdir(parents=True, exist_ok=True)
         self.index_file = self.root / "cache" / "chat-index.json"
         self.index_file.parent.mkdir(parents=True, exist_ok=True)
@@ -27,7 +27,7 @@ class ChatService:
         self.lock = threading.RLock()
         self.revision = uuid.uuid4().hex
         self.last_save = 0.0
-        database = (self.root.parent / "data" if self.root == ROOT else self.root) / "opengym.sqlite3"
+        database = (self.root.parents[1] / "data" if self.root == ROOT else self.root) / "opengym.sqlite3"
         self.store = ChatStore(database)
         self.conversations = self.store.load()
         self.current = self.store.preference("current")

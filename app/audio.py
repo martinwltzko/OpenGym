@@ -18,11 +18,11 @@ class AudioService:
             family=self.registry.spec(identity=item["id"])["settings"]["family"])
             for item in result["providers"] if set(item["capabilities"]) & {"music", "sound_effects"}]
         try:
-            result["installation"] = json.loads((ROOT / "Audio" / "logs" / "installation-state.json").read_text(encoding="utf-8"))
+            result["installation"] = json.loads((ROOT / "inference/Audio" / "logs" / "installation-state.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             result["installation"] = {"stage": "not_started"}
         try:
-            result["transfer"] = json.loads((ROOT / "MOSS" / "logs" / "transfer-status.json").read_text(encoding="utf-8"))
+            result["transfer"] = json.loads((ROOT / "inference/MOSS" / "logs" / "transfer-status.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             result["transfer"] = {}
         return result

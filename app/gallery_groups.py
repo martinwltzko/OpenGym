@@ -1,5 +1,6 @@
 """Shared media folders. Dissolving a folder never deletes its contents."""
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -31,6 +32,12 @@ class GalleryGroups:
         from app.paths import OUTPUTS
         parts = str(identity).split("/")
         allowed = {"MOSS": ".png", "Qwen-Image": ".png", "Stable-Audio": ".wav", "ACE-Step": ".wav", "TTS": ".wav"}
+        if len(parts)==3 and parts[0]=='plugins':
+            if not re.fullmatch(r'[a-z][a-z0-9-]{1,47}',parts[1]) or Path(parts[2]).name!=parts[2] or '\\' in parts[2] or Path(parts[2]).suffix not in ('.wav','.png'):
+                raise ValueError('Plugin-Medium nicht verfügbar.')
+            folder=(OUTPUTS/'plugins'/parts[1]).resolve();path=(folder/parts[2]).resolve()
+            if path.parent!=folder or not path.is_file():raise ValueError('Plugin-Medium nicht verfügbar.')
+            return path
         if (len(parts) != 2 or parts[0] not in allowed or Path(parts[1]).name != parts[1]
                 or "\\" in parts[1] or Path(parts[1]).suffix != allowed[parts[0]]):
             raise ValueError("Medium nicht verfügbar.")
@@ -51,6 +58,7 @@ class GalleryGroups:
         if path.suffix == ".png": return "images"
         if path.parent.name == "TTS": return "speech"
         data = json.loads(path.with_suffix(".meta").read_text(encoding="utf-8"))
+        if data.get('schema')=='opengym.voice.v1':return 'speech'
         return "sound" if data["parameters"].get("mode") == "sound_effects" else "music"
 
     def combine(self, image, target_image=None, target_group=None):

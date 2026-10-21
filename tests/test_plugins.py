@@ -64,7 +64,7 @@ class Plugins(unittest.TestCase):
                 def unload(self):pass
                 def generate(self,request,context):
                     self.calls+=1
-                    output=root/'outputs/TTS';output.mkdir(parents=True,exist_ok=True)
+                    output=root/'outputs/plugins'/request['output_plugin'];output.mkdir(parents=True,exist_ok=True)
                     for index,item in enumerate(request['batch_items']):
                         path=output/(str(self.calls)+'-'+str(index)+'.wav')
                         with wave.open(str(path),'wb') as stream:
@@ -91,4 +91,4 @@ class Plugins(unittest.TestCase):
                 self.assertIn('manifest.csv',package.namelist())
                 self.assertIn('manual_lines.csv',package.namelist())
                 self.assertEqual(sum(name.endswith('.wav') for name in package.namelist()),3)
-            self.assertFalse(any(path.is_dir() for path in (root/'outputs/TTS').iterdir()))
+            self.assertFalse(any(path.is_dir() for path in (root/'outputs/plugins/tts-dialogue').iterdir()))

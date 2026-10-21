@@ -37,7 +37,7 @@ while time.monotonic()<deadline:
         assert (Path(project["path"])/"hallo.py").read_text().strip()=="print('Hallo aus OpenGym')"
         assert any(e["type"]=="tool_use" and e["part"]["state"]["status"]=="completed" for e in run["events"]),run
         result={"passed":True,"project":project,"tools":[e["part"]["tool"] for e in run["events"] if e["type"]=="tool_use"],"run":run}
-        (ROOT/"OpenCode"/"live-check.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+        (ROOT/"inference"/"OpenCode"/"live-check.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
         print(json.dumps({"passed":True,"tools":result["tools"],"file":project["path"]+"/hallo.py"}),flush=True)
         break
     time.sleep(2)

@@ -7,6 +7,7 @@ import subprocess
 import threading
 import uuid
 from pathlib import Path
+from app.model_files import installation_manifest
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,13 +23,13 @@ class AudioEngine:
 
     def installed(self):
         return ((self.package / "runtime-ready.json").is_file()
-                and (self.weights / "opengym-manifest.json").is_file())
+                and installation_manifest(self.weights).is_file())
 
     def generate(self, request, context):
         from llm_engine import ProcessJob
         if not self.installed():
             raise RuntimeError("Dieses Audiomodell wird noch installiert. Fortschritt im Audio-Tab.")
-        directory = ROOT / "Audio" / "cache" / "requests"
+        directory = ROOT / "inference" / "Audio" / "cache" / "requests"
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / (uuid.uuid4().hex + ".json")
         path.write_text(json.dumps({"provider": self.spec, "parameters": request}, ensure_ascii=False), encoding="utf-8")

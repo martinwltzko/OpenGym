@@ -15,7 +15,7 @@ from app.chat_store import ChatStore
 from app.paths import PROJECT
 from llm_engine import MODEL_NAME, ProcessJob
 
-PACKAGE = PROJECT / "OpenCode"
+PACKAGE = PROJECT / "inference" / "OpenCode"
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".opencode", "dist", "build"}
 PROMPT = ("You are OpenGym's local coding agent. Answer in the user's language, briefly. "
           "Inspect relevant files and use tools to implement requested changes in the selected project. "

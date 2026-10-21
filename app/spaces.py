@@ -8,11 +8,12 @@ def snapshot(kind, group, audio, groups, media_url):
         raise ValueError("Unbekannter Spaces-Tab.")
     items = []
     if kind == "speech":
-        for path in (OUTPUTS / "TTS").glob("*.wav"):
+        for path in [*(OUTPUTS / "TTS").glob("*.wav"),*(OUTPUTS/'plugins').glob('*/*.wav')]:
             try:
                 data = json.loads(path.with_suffix(".meta").read_text(encoding="utf-8"))
                 if data.get("is_preview"): continue
-                items.append({"id": "TTS/"+path.name, "model": data.get("speaker") or "Stimme",
+                if data.get('schema') not in (None,'opengym.voice.v1'):continue
+                items.append({"id": path.relative_to(OUTPUTS).as_posix(), "model": data.get("speaker") or "Stimme",
                     "prompt": data["text"], "duration": data["duration"], "created_at": path.stat().st_mtime,
                     "url": media_url(path), "meta_url": media_url(path.with_suffix(".meta"))})
             except (OSError, ValueError, KeyError): continue

@@ -110,7 +110,8 @@ namespace OpenGymDesktop
 
         internal static string FindPython()
         {
-            var runtime = Path.Combine(Root, "MOSS", "runtime");
+            var runtime = Path.Combine(Root, "inference", "MOSS", "runtime");
+            if (!Directory.Exists(runtime)) return null;
             return Directory.GetDirectories(runtime, "cpython-3.12.*-windows-x86_64-none")
                 .Where(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) == 0)
                 .OrderByDescending(p => p, StringComparer.OrdinalIgnoreCase)
@@ -126,7 +127,7 @@ namespace OpenGymDesktop
                     if (String.Equals((string)process["ExecutablePath"], python, StringComparison.OrdinalIgnoreCase) &&
                         Regex.IsMatch((string)process["CommandLine"] ?? "", @"(?:^|[\s\""\\/])(run|server|serve)\.py(?:[\""\s]|$)", RegexOptions.IgnoreCase))
                         matches.Add(Convert.ToInt32(process["ProcessId"]));
-            if (matches.Count > 1) throw new InvalidOperationException("Mehrere OpenGym-Server laufen. Bitte zuerst Stop OpenGym starten.");
+            if (matches.Count > 1) throw new InvalidOperationException("Mehrere OpenGym-Server laufen. Bitte zuerst scripts\\stop.ps1 ausführen.");
             return matches.Count == 1 ? Process.GetProcessById(matches[0]) : null;
         }
     }
@@ -154,12 +155,12 @@ namespace OpenGymDesktop
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("OpenGym.ico"))
                 icon = new Icon(stream, 32, 32);
             menu = new ContextMenuStrip();
-            statusItem = new ToolStripMenuItem("OpenGym wird gestartet …") { Enabled = false };
-            openItem = new ToolStripMenuItem("Studio öffnen", null, delegate { OpenStudio(); });
+            statusItem = new ToolStripMenuItem("OpenGym wird gestartet â€¦") { Enabled = false };
+            openItem = new ToolStripMenuItem("Studio Ã¶ffnen", null, delegate { OpenStudio(); });
             retryItem = new ToolStripMenuItem("Erneut starten", null, delegate { StartStudio(); }) { Visible = false };
             exitItem = new ToolStripMenuItem("Beenden", null, delegate { Shutdown(); });
             menu.Items.AddRange(new ToolStripItem[] { statusItem, new ToolStripSeparator(), openItem, retryItem, new ToolStripSeparator(), exitItem });
-            tray = new NotifyIcon { Icon = icon, Text = "OpenGym · Wird gestartet", ContextMenuStrip = menu, Visible = true };
+            tray = new NotifyIcon { Icon = icon, Text = "OpenGym Â· Wird gestartet", ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenStudio(); };
             tray.BalloonTipClicked += delegate { if (ready) OpenStudio(); };
             timer.Interval = 250;
@@ -170,7 +171,7 @@ namespace OpenGymDesktop
                 if (!closing && ready && ++monitorTicks >= 20)
                 {
                     monitorTicks = 0;
-                    lock (gate) if (server != null && server.HasExited) Fail("Der Studio-Server wurde beendet. Über Rechtsklick erneut starten.");
+                    lock (gate) if (server != null && server.HasExited) Fail("Der Studio-Server wurde beendet. Ãœber Rechtsklick erneut starten.");
                 }
             };
             timer.Start();
@@ -195,7 +196,7 @@ namespace OpenGymDesktop
         }
         private void State(string status)
         {
-            statusItem.Text = status; tray.Text = "OpenGym · " + status;
+            statusItem.Text = status; tray.Text = "OpenGym Â· " + status;
             try
             {
                 File.WriteAllText(Path.Combine(Program.Root, "data", "desktop-state.json"), Program.Json.Serialize(new {
@@ -214,14 +215,14 @@ namespace OpenGymDesktop
         private void StartStudio()
         {
             if (starting || ready || closing) return;
-            starting = true; retryItem.Visible = false; State("Wird gestartet …");
+            starting = true; retryItem.Visible = false; State("Wird gestartet â€¦");
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
                     var python = Program.FindPython();
                     if (python == null || !File.Exists(Path.Combine(Program.Root, "run.py")))
-                        throw new FileNotFoundException("Die EXE muss im OpenWeights-Ordner neben run.py und MOSS liegen.");
+                        throw new FileNotFoundException("Die EXE muss neben run.py und inference liegen. Auf einem neuen PC zuerst scripts\\Setup.ps1 ausführen.");
                     lock (gate)
                     {
                         if (closing) return;
@@ -234,7 +235,7 @@ namespace OpenGymDesktop
                     {
                         var health = Program.Api("studio-health");
                         if (!health.ContainsKey("service") || (string)health["service"] != "moss-studio-flask" || existing == null)
-                            throw new InvalidOperationException("Port 7861 gehört zu einer anderen Anwendung oder OpenGym-Kopie.");
+                            throw new InvalidOperationException("Port 7861 gehÃ¶rt zu einer anderen Anwendung oder OpenGym-Kopie.");
                     }
                     catch (WebException e) { if (e.Response != null) throw new InvalidOperationException("Port 7861 wird von einer anderen Anwendung verwendet."); }
                     lock (gate)
@@ -256,7 +257,7 @@ namespace OpenGymDesktop
                             Program.Log("Started studio PID " + server.Id);
                         }
                     }
-                    Post(delegate { State("Wird gestartet …"); });
+                    Post(delegate { State("Wird gestartet â€¦"); });
                     ThreadPool.QueueUserWorkItem(delegate { ConfigureTailscale(); });
                     var until = DateTime.UtcNow.AddSeconds(180);
                     while (!closing && DateTime.UtcNow < until)
@@ -269,7 +270,7 @@ namespace OpenGymDesktop
                             {
                                 Post(delegate {
                                     ready = true; starting = false; State("Bereit");
-                                    tray.ShowBalloonTip(2500, "OpenGym", "Studio läuft. Klick auf das Symbol öffnet die Web-App.", ToolTipIcon.Info);
+                                    tray.ShowBalloonTip(2500, "OpenGym", "Studio lÃ¤uft. Klick auf das Symbol Ã¶ffnet die Web-App.", ToolTipIcon.Info);
                                     if (openWhenReady) { openWhenReady = false; OpenStudio(); }
                                 });
                                 return;
@@ -278,7 +279,7 @@ namespace OpenGymDesktop
                         catch (WebException) { }
                         Thread.Sleep(500);
                     }
-                    if (!closing) throw new TimeoutException("Der Studio-Start dauert länger als 180 Sekunden. Details: data\\logs\\studio.log");
+                    if (!closing) throw new TimeoutException("Der Studio-Start dauert lÃ¤nger als 180 Sekunden. Details: data\\logs\\studio.log");
                 }
                 catch (Exception error) { Program.Log(error.ToString()); Post(delegate { Fail(error.Message); }); }
             });
@@ -306,7 +307,7 @@ namespace OpenGymDesktop
                     if (closing) return;
                     string powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
                     tailscale = LoggedProcess(Hidden(powershell, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " +
-                        Program.Quote(Path.Combine(Program.Root, "MOSS", "tailscale.ps1"))), "tailscale.log");
+                        Program.Quote(Path.Combine(Program.Root, "inference", "MOSS", "tailscale.ps1"))), "tailscale.log");
                     tree.Attach(tailscale);
                 }
                 if (!tailscale.WaitForExit(65000)) { tailscale.Kill(); throw new TimeoutException("Tailscale-Start hat das Zeitlimit erreicht."); }
@@ -316,7 +317,7 @@ namespace OpenGymDesktop
             catch (Exception error)
             {
                 Program.Log("Tailscale: " + error.Message);
-                Post(delegate { tray.ShowBalloonTip(5000, "OpenGym", "Studio bleibt lokal erreichbar. Handy-Zugang prüfen: data\\logs\\tailscale.log", ToolTipIcon.Warning); });
+                Post(delegate { tray.ShowBalloonTip(5000, "OpenGym", "Studio bleibt lokal erreichbar. Handy-Zugang prÃ¼fen: data\\logs\\tailscale.log", ToolTipIcon.Warning); });
             }
         }
         private void OpenStudio()
@@ -326,13 +327,13 @@ namespace OpenGymDesktop
             try { Process.Start(new ProcessStartInfo("http://127.0.0.1:7861/") { UseShellExecute = true }); Program.Log("Opened web app."); }
             catch (Exception error) {
                 Program.Log("Browser: " + error.Message);
-                tray.ShowBalloonTip(5000,"OpenGym","Bitte http://127.0.0.1:7861/ im Browser öffnen.",ToolTipIcon.Warning);
+                tray.ShowBalloonTip(5000,"OpenGym","Bitte http://127.0.0.1:7861/ im Browser Ã¶ffnen.",ToolTipIcon.Warning);
             }
         }
         private void Shutdown()
         {
             if (closing) return;
-            closing = true; ready = false; State("Wird beendet …");
+            closing = true; ready = false; State("Wird beendet â€¦");
             openItem.Enabled = exitItem.Enabled = retryItem.Enabled = false;
             ThreadPool.QueueUserWorkItem(delegate
             {

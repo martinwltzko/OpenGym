@@ -14,7 +14,7 @@ import secrets
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(ROOT.parent / "app" / "models" / "moss_source"))
+sys.path.insert(0, str(ROOT.parents[1] / "app" / "models" / "moss_source"))
 import gradio as gr
 import torch
 from gradio_app import is_model_bundle
@@ -27,8 +27,8 @@ models = ModelRegistry()
 runner = models.binding("text_to_image")
 jobs = StudioJobs(ROOT / "logs" / "generation-state.json")
 editor = None
-QWEN_ROOT = ROOT.parent / "Qwen-Image"
-LLM_ROOT = ROOT.parent / "LLM"
+QWEN_ROOT = ROOT.parents[1] / "inference/Qwen-Image"
+LLM_ROOT = ROOT.parents[1] / "inference/LLM"
 sys.path.insert(0, str(LLM_ROOT))
 from app.chat import ChatService
 voice = models.binding("speech")
@@ -84,7 +84,7 @@ def generate(prompt, size, ratio, steps, cfg, seed, randomize, count, negative, 
     spec = models.spec("text_to_image", model)
     label = "MOSS" if spec["id"] == "moss-sft" else spec["label"]
     if not selected.installed():
-        raise gr.Error("The model download is incomplete. Run Install.bat to finish it.")
+        raise gr.Error("The model download is incomplete. Use Settings > Models to finish it.")
     width, height = fit_size(SIZES[size], ratio)
     base_seed = secrets.randbelow(2**32) if randomize else int(seed)
     try:
@@ -232,15 +232,11 @@ def build_app():
                         stop_moss = gr.Button("Stop generation", interactive=False)
                         downloads = gr.File(label="Download images & settings", file_count="multiple", interactive=False)
             with gr.Tab("Edit image"):
-                if (QWEN_ROOT / "qwen_ui.py").is_file():
-                    sys.path.insert(0, str(QWEN_ROOT))
-                    from app.legacy_qwen_ui import add_editor
-                    editor = add_editor(before_edit=before_edit, shared_library=True,
-                                        jobs=jobs, job_response=job_response, engine=models.binding("image_edit"),
-                                        resolve_engine=lambda identity: models.engine("image_edit", identity),
-                                        prepare_engine=prepare_engine)
-                else:
-                    gr.Markdown("Install Qwen-Image beside MOSS to enable reference-image editing.")
+                from app.legacy_qwen_ui import add_editor
+                editor = add_editor(before_edit=before_edit, shared_library=True,
+                                    jobs=jobs, job_response=job_response, engine=models.binding("image_edit"),
+                                    resolve_engine=lambda identity: models.engine("image_edit", identity),
+                                    prepare_engine=prepare_engine)
             with gr.Tab("Recent images") as library_tab:
                 gr.Markdown("### Your shared image library\nEverything created with MOSS and Qwen Image, "
                             "on your phone or computer. The originals stay on this PC.")
@@ -348,7 +344,7 @@ def main():
     app, theme = build_app()
     app.launch(server_name="127.0.0.1", server_port=args.port, share=False, prevent_thread_lock=True,
                inbrowser=args.browser, theme=theme, css=CSS,
-               allowed_paths=[str(ROOT.parent / "outputs"), str(QWEN_ROOT / "inputs"),
+               allowed_paths=[str(ROOT.parents[1] / "outputs"), str(QWEN_ROOT / "inputs"),
                               str(QWEN_ROOT / "cache" / "image-previews"),
                               str(QWEN_ROOT / "cache" / "live-previews")], show_error=True)
     from app.api import router

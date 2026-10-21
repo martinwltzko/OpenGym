@@ -18,32 +18,32 @@ HOP_HEADERS = {"connection", "keep-alive", "proxy-authenticate", "proxy-authoriz
 
 @app.get("/")
 def home():
-    return send_from_directory(ROOT.parent / "app" / "web", "index.html", max_age=0)
+    return send_from_directory(ROOT.parents[1] / "app" / "web", "index.html", max_age=0)
 
 
 @app.get("/assets/<name>")
 def assets(name):
     if name in ("opengym-logo.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "brand-mark.png", "favicon-32.png"):
-        return send_from_directory(ROOT.parent / "app" / "web" / "branding", name, max_age=0)
-    if name not in ("app.css", "features.css", "audio.css", "audio.js", "navigation.css", "spaces.js", "settings.css", "settings.js", "plugins.js", "gallery.css", "gallery.js", "recorder.css", "audio-recorder.js", "recorder.js", "app.js", "chats.js", "coding.js", "project-browser.js", "voices.js", "icon.svg"):
+        return send_from_directory(ROOT.parents[1] / "app" / "web" / "branding", name, max_age=0)
+    if name not in ("app.css", "features.css", "audio.css", "audio.js", "navigation.css", "spaces.js", "settings.css", "settings.js", "theme.css", "theme.js", "plugins.js", "gallery.css", "gallery.js", "recorder.css", "audio-recorder.js", "recorder.js", "app.js", "chats.js", "coding.js", "project-browser.js", "voices.js", "icon.svg"):
         abort(404)
-    return send_from_directory(ROOT.parent / "app" / "web", name, max_age=0)
+    return send_from_directory(ROOT.parents[1] / "app" / "web", name, max_age=0)
 
 
 @app.get("/apple-touch-icon.png")
 @app.get("/apple-touch-icon-precomposed.png")
 def apple_touch_icon():
-    return send_from_directory(ROOT.parent / "app" / "web" / "branding", "apple-touch-icon.png", max_age=0)
+    return send_from_directory(ROOT.parents[1] / "app" / "web" / "branding", "apple-touch-icon.png", max_age=0)
 
 
 @app.get("/favicon.ico")
 def favicon():
-    return send_from_directory(ROOT.parent / "app" / "web" / "branding", "favicon.ico", max_age=0)
+    return send_from_directory(ROOT.parents[1] / "app" / "web" / "branding", "favicon.ico", max_age=0)
 
 
 @app.get("/manifest.webmanifest")
 def web_manifest():
-    return send_from_directory(ROOT.parent / "app" / "web", "manifest.webmanifest",
+    return send_from_directory(ROOT.parents[1] / "app" / "web", "manifest.webmanifest",
         mimetype="application/manifest+json", max_age=0)
 
 

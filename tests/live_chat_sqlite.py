@@ -56,7 +56,7 @@ def main():
     assert (ROOT/"outputs"/"Qwen"/(new+".meta")).is_file()
     report={"passed":True,"conversation":new,"sqlite_rows":len(rows),"loading_observed":True,
         "history_readable_during_generation":True,"reply_saved_to_correct_conversation":True,"reply":rows[-1][1]}
-    (ROOT/"MOSS"/"logs"/"sqlite-chat-check.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    (ROOT/"inference"/"MOSS"/"logs"/"sqlite-chat-check.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False),flush=True)
 
 

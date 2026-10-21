@@ -9,8 +9,8 @@ PAGE_SIZE = 24
 
 def scan():
     records = []
-    for label, directory in (("MOSS", ROOT.parent / "outputs" / "MOSS"),
-                             ("Qwen Image", ROOT.parent / "outputs" / "Qwen-Image")):
+    for label, directory in (("MOSS", ROOT.parents[1] / "outputs" / "MOSS"),
+                             ("Qwen Image", ROOT.parents[1] / "outputs" / "Qwen-Image")):
         for path in directory.glob("*.png"):
             try:
                 stat = path.stat()

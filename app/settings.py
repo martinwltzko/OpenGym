@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 from app.credentials import Credentials
 from app.model_catalog import CATALOG
+from app.model_files import installation_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,7 +30,7 @@ class Settings:
         self.install_file = ROOT / "data" / "install-queue.json"
         try: self.preferences = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            self.preferences = {"tailscale":{"enabled": (ROOT/"MOSS/phone-access.json").is_file()}}
+            self.preferences = {"tailscale":{"enabled": (ROOT/"inference/MOSS/phone-access.json").is_file()}}
             self._save_preferences()
         try: self.queue = json.loads(self.install_file.read_text(encoding="utf-8"))
         except (OSError, ValueError): self.queue = []
@@ -56,7 +57,7 @@ class Settings:
         tailscale["installed"]=bool(shutil.which("tailscale.exe") or
             (Path(os.environ.get("ProgramFiles","C:/Program Files"))/"Tailscale/tailscale.exe").is_file())
         try:
-            phone=json.loads((ROOT/"MOSS/phone-access.json").read_text(encoding="utf-8-sig"))
+            phone=json.loads((ROOT/"inference/MOSS/phone-access.json").read_text(encoding="utf-8-sig"))
             tailscale["url"]=phone.get("url","") if tailscale["enabled"] else ""
         except (OSError,ValueError):tailscale["url"]=""
         with self.lock:
@@ -89,14 +90,14 @@ class Settings:
                 item["status"]="running";self._save_queue()
             try:
                 catalog=next((entry for entry in CATALOG if entry["id"]==item["model"]),{"kind":"llm-runtime"})
-                python=next((ROOT/"MOSS/runtime").glob("cpython-3.12.*-windows-x86_64-none/python.exe"))
+                python=next((ROOT/"inference/MOSS/runtime").glob("cpython-3.12.*-windows-x86_64-none/python.exe"))
                 kind=catalog["kind"]
                 if kind in ("moss","qwen-image","llm","llm-runtime"):
                     package={"moss":"MOSS","qwen-image":"Qwen-Image","llm":"LLM","llm-runtime":"LLM"}[kind]
-                    command=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/package/"install.ps1")]
+                    command=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/'inference'/package/"install.ps1")]
                     if kind=="llm-runtime": command.append("-RuntimeOnly")
-                elif kind=="tts": command=[str(python),"-s","-u",str(ROOT/"TTS/install.py")]
-                else: command=[str(python),"-s","-u",str(ROOT/"Audio/install.py"),"--target",kind]
+                elif kind=="tts": command=[str(python),"-s","-u",str(ROOT/"inference/TTS/install.py")]
+                else: command=[str(python),"-s","-u",str(ROOT/"inference/Audio/install.py"),"--target",kind]
                 with (ROOT/"data/logs/model-installer.log").open("a",encoding="utf-8") as log:
                     self.installer=subprocess.Popen(command,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,
                         creationflags=subprocess.CREATE_NO_WINDOW)
@@ -108,7 +109,7 @@ class Settings:
                 if kind=="medium" and item["model"] not in self.studio.models.config["providers"]:
                     spec=self.studio.models.spec(identity="stable-small-music")
                     spec.pop("id");spec.update(label=catalog["label"],capabilities=catalog["roles"],custom=True)
-                    spec["settings"].update(weights="Audio/Stable-Audio/models/medium",max_duration=380)
+                    spec["settings"].update(weights="models/Stable-Audio/medium",max_duration=380)
                     self.studio.models.add(item["model"],spec)
                 item["status"]="completed"
             except Exception as error:
@@ -127,32 +128,33 @@ class Settings:
         path=Path(str(data.get("path","")).strip())
         if not path.is_absolute(): path=ROOT/path
         path=path.resolve()
-        if not path.is_relative_to(ROOT.resolve()) or not path.exists():
-            raise ValueError("Gewichte bitte zuerst in einen Unterordner von OpenWeights legen.")
+        if not path.is_relative_to((ROOT/'models').resolve()) or not path.exists():
+            raise ValueError("Gewichte bitte zuerst in einen Unterordner von OpenWeights/models legen.")
         relative=path.relative_to(ROOT).as_posix()
         adapter=spec["adapter"].split(":")[1]
         if adapter in ("moss","audio"):
             if not path.is_dir(): raise ValueError("Bitte den Modellordner auswählen.")
             spec["settings"]["weights"]=relative
-            if adapter=="audio" and not (path/"opengym-manifest.json").is_file():
+            if adapter=="audio" and not installation_manifest(path).is_file():
                 files=[]
                 for file in path.rglob("*.safetensors"):
                     with file.open("rb") as stream: digest=hashlib.file_digest(stream,"sha256").hexdigest()
                     files.append({"path":file.relative_to(path).as_posix(),"bytes":file.stat().st_size,"sha256":digest})
                 if not files: raise ValueError("Keine Safetensors-Gewichte im Modellordner gefunden.")
-                (path/"opengym-manifest.json").write_text(json.dumps({"repo":"local","revision":identity,"files":files,"verified":True},indent=2),encoding="utf-8")
+                receipt=installation_manifest(path);receipt.parent.mkdir(parents=True,exist_ok=True)
+                receipt.write_text(json.dumps({"repo":"local","revision":identity,"files":files,"verified":True},indent=2),encoding="utf-8")
         elif adapter=="llama_cpp":
             if path.suffix.lower()!=".gguf": raise ValueError("Bitte eine lokale GGUF-Datei angeben.")
             with path.open("rb") as stream:
                 if stream.read(4)!=b"GGUF": raise ValueError("Die Datei enthält kein gültiges GGUF-Modell.")
             with path.open("rb") as stream: digest=hashlib.file_digest(stream,"sha256").hexdigest()
-            directory=ROOT/"LLM/models"/identity;directory.mkdir(parents=True,exist_ok=True)
+            directory=ROOT/"data/model-manifests"/identity;directory.mkdir(parents=True,exist_ok=True)
             manifest={"model":identity,"display_name":label,"quantization":"local GGUF","files":[{
                 "name":path.name,"destination":os.path.relpath(path,directory),"size":path.stat().st_size,"sha256":digest}]}
             (directory/"model-manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
             (directory/"installation-ready.json").write_text(json.dumps({"model_sha256":digest}),encoding="utf-8")
             spec["settings"]["manifest_path"]=(directory/"model-manifest.json").relative_to(ROOT).as_posix()
-            if not (ROOT/"LLM/runtime/llama-server.exe").is_file():
+            if not (ROOT/"inference/LLM/runtime/llama-server.exe").is_file():
                 with self.lock:
                     if not any(q["model"]=="llama-runtime" and q["status"] in ("queued","waiting","running") for q in self.queue):
                         self.queue.append({"id":uuid.uuid4().hex,"model":"llama-runtime","status":"queued","created_at":time.time()})
@@ -167,8 +169,8 @@ class Settings:
             files=data.get("model_files") or {}
             if set(files)!={"dit","encoder","vae"} or not all(files.values()): raise ValueError("Bitte DiT, Textencoder und VAE angeben.")
             for role,folder in (("dit","diffusion_models"),("encoder","text_encoders"),("vae","vae")):
-                target=(ROOT/"Qwen-Image/models"/folder/files[role]).resolve()
-                if not target.is_relative_to((ROOT/"Qwen-Image/models"/folder).resolve()) or not target.is_file():
+                target=(ROOT/"models/Qwen-Image"/folder/files[role]).resolve()
+                if not target.is_relative_to((ROOT/"models/Qwen-Image"/folder).resolve()) or not target.is_file():
                     raise ValueError("Modell-Datei fehlt im lokalen ComfyUI-Modellordner: "+role)
             spec["settings"]["model_files"]=files
         else: raise ValueError("Kein unterstützter lokaler Adapter.")
@@ -192,7 +194,7 @@ class Settings:
             previous=self.preferences["tailscale"]["enabled"]
             self.preferences["tailscale"]["enabled"]=bool(enabled)
             self._save_preferences()
-        args=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/"MOSS/tailscale.ps1")]
+        args=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/"inference/MOSS/tailscale.ps1")]
         if not enabled: args.append("-Disable")
         try:
             result=subprocess.run(args,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=70,

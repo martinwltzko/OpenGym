@@ -11,10 +11,10 @@ class ProjectBrowser(unittest.TestCase):
     def test_navigation_and_hidden_folders(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory).resolve()
-            (root/'Projekt mit Umlaut ä').mkdir();(root/'alpha').mkdir();(root/'.hidden').mkdir()
+            (root/'Projekt mit Umlaut Ã¤').mkdir();(root/'alpha').mkdir();(root/'.hidden').mkdir()
             (root/'secret.txt').write_text('This file must never be listed.')
             data=directories(str(root))
-            self.assertEqual([p['name'] for p in data['entries']],['alpha','Projekt mit Umlaut ä'])
+            self.assertEqual([p['name'] for p in data['entries']],['alpha','Projekt mit Umlaut Ã¤'])
             self.assertEqual(data['parent'],str(root.parent))
             self.assertEqual(data['ancestors'][-1]['path'],str(root))
             self.assertEqual(directories(data['entries'][1]['path'])['entries'],[])

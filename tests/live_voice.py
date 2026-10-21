@@ -17,7 +17,7 @@ def call(path,data=None):
 def main():
     assert not call("state")["job"]["active"]
     voices=call("voice/clips")
-    profile=next(v for v in voices["profiles"] if v["name"]=="Demo · OpenGym-Stimme")
+    profile=next(v for v in voices["profiles"] if v["name"]=="Demo Â· OpenGym-Stimme")
     modes=[{"mode":"design","text":"Dies ist ein kurzer Sprachtest.","language":"German",
         "speaker":"Ryan","instruct":"A calm, warm female voice with clear diction."},
         {"mode":"clone","text":"Dies ist die gespeicherte OpenGym Teststimme.","language":"German",
@@ -43,7 +43,7 @@ def main():
         if request["mode"]=="clone": assert metadata["profile_id"]==profile["id"]
         records.append({"mode":request["mode"],"duration":metadata["duration"],"file":path})
     report={"passed":True,"preset_previews":len(voices["previews"]),"saved_profile_reused_without_upload":True,"outputs":records}
-    (ROOT/"TTS"/"logs"/"voice-check.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    (ROOT/"inference"/"TTS"/"logs"/"voice-check.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False),flush=True)
 
 

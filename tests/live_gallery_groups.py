@@ -43,7 +43,7 @@ try:
     call('gallery/delete',{'image':ids[0]})
     assert not files[0].exists() and not files[0].with_suffix('.meta').exists()
     result={'passed':True,'shared':True,'dissolve_preserves_all_files':True,'delete_removes_selected_image_and_meta':True}
-    (ROOT/'MOSS'/'logs'/'gallery-groups-check.json').write_text(json.dumps(result,indent=2))
+    (ROOT/'inference'/'MOSS'/'logs'/'gallery-groups-check.json').write_text(json.dumps(result,indent=2))
     print(json.dumps(result))
 finally:
     if group:call('gallery/group/dissolve',{'id':group})

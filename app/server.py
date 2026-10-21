@@ -33,6 +33,8 @@ def main():
     log = None
     try:
         if not backend_ready():
+            from app.storage import migrate
+            migrate()
             log = (ROOT / "logs" / "backend.log").open("w", encoding="utf-8")
             child = subprocess.Popen([sys.executable, "-s", "-u", str(APPLICATION / "backend.py"),
                                       "--owner-pid", str(os.getpid())], cwd=ROOT,
@@ -41,7 +43,7 @@ def main():
             deadline = time.monotonic() + 180
             while not backend_ready():
                 if child.poll() is not None or time.monotonic() > deadline:
-                    raise RuntimeError("OpenGym could not start. See MOSS/logs/backend.log.")
+                    raise RuntimeError("OpenGym could not start. See inference/MOSS/logs/backend.log.")
                 time.sleep(0.75)
         url = f"http://127.0.0.1:{args.port}"
         print(f"Desktop studio: {url}", flush=True)

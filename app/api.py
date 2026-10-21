@@ -1,5 +1,6 @@
 """JSON API for the social interface, in the single model-owning backend process."""
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -14,10 +15,10 @@ from gradio import Error as GradioError
 from starlette.concurrency import run_in_threadpool
 
 from app.paths import MOSS as ROOT
-OUTPUTS = ROOT.parent / "outputs"
+OUTPUTS = ROOT.parents[1] / "outputs"
 MODELS = {"MOSS", "Qwen-Image", "Qwen", "TTS", "Stable-Audio", "ACE-Step"}
 SPEAKERS = ("Ryan", "Vivian", "Serena", "Aiden", "Eric", "Dylan", "Uncle_Fu", "Ono_Anna", "Sohee")
-VOICES = ROOT.parent / "TTS" / "voices"
+VOICES = ROOT.parents[1] / "inference/TTS" / "voices"
 
 
 def voice_profile(identity):
@@ -37,6 +38,8 @@ def output_path(model, name):
 
 def media_url(path):
     path = Path(path)
+    if path.parent.parent==OUTPUTS/'plugins':
+        return f'/api/media/plugins/{quote(path.parent.name)}/{quote(path.name)}'
     return f"/api/media/{quote(path.parent.name)}/{quote(path.name)}"
 
 
@@ -51,7 +54,7 @@ def source_path(token):
     if token.startswith("upload:"):
         name = token[7:]
         if Path(name).name == name and name.endswith(".png"):
-            path = ROOT.parent / "Qwen-Image" / "cache" / "image-previews" / name
+            path = ROOT.parents[1] / "inference/Qwen-Image" / "cache" / "image-previews" / name
             if path.is_file():
                 return str(path)
     raise ValueError("Upload or select an image first.")
@@ -246,6 +249,16 @@ def router(studio):
         invoke(lambda: groups.delete_image(data.get("image")))
         return {"deleted": True}
 
+    @api.get('/media/plugins/{identity}/{name}')
+    def plugin_media(identity: str, name: str, download: bool = False):
+        if (not re.fullmatch(r'[a-z][a-z0-9-]{1,47}',identity) or Path(name).name!=name or '\\' in name
+                or Path(name).suffix.lower() not in ('.wav','.meta','.zip','.png','.mp3','.csv','.json')):
+            raise HTTPException(404,'Plugin export unavailable')
+        folder=(OUTPUTS/'plugins'/identity).resolve();path=(folder/name).resolve()
+        if path.parent!=folder or not path.is_file():raise HTTPException(404,'Plugin export unavailable')
+        return FileResponse(path,filename=name if download or path.suffix in ('.zip','.csv','.json','.meta') else None,
+            headers={'X-Content-Type-Options':'nosniff'})
+
     @api.get("/media/{model}/{name}")
     def media(model: str, name: str, download: bool = False):
         path = output_path(model, name)
@@ -258,7 +271,7 @@ def router(studio):
         if not current:
             raise HTTPException(404, "No active preview")
         path = Path(current["image_path"]).resolve()
-        allowed = [ROOT / "cache" / "live-previews", ROOT.parent / "Qwen-Image" / "cache" / "live-previews"]
+        allowed = [ROOT / "cache" / "live-previews", ROOT.parents[1] / "inference/Qwen-Image" / "cache" / "live-previews"]
         if not any(path.is_relative_to(folder.resolve()) for folder in allowed) or not path.is_file():
             raise HTTPException(404, "Preview unavailable")
         return FileResponse(path, headers={"Cache-Control": "no-store"})
@@ -280,7 +293,7 @@ def router(studio):
             data = await file.read(40*1024*1024+1)
             if len(data) > 40*1024*1024:
                 raise HTTPException(400, "Each image must be smaller than 40 MB.")
-            temporary = ROOT.parent / "Qwen-Image" / "cache" / "uploads" / (uuid.uuid4().hex + extension)
+            temporary = ROOT.parents[1] / "inference/Qwen-Image" / "cache" / "uploads" / (uuid.uuid4().hex + extension)
             temporary.parent.mkdir(parents=True, exist_ok=True)
             try:
                 temporary.write_bytes(data)
@@ -434,7 +447,7 @@ def router(studio):
             if not contact:
                 raise ValueError("Stimmenprofil nicht verfügbar.")
             portrait = contact.get("portrait")
-            source = ROOT.parent / "app" / "web" / "branding" / "voice-reference.png"
+            source = ROOT.parents[1] / "app" / "web" / "branding" / "voice-reference.png"
             if portrait:
                 if portrait.get("model") == "Qwen-Image":
                     try:
@@ -503,7 +516,7 @@ def router(studio):
         def save():
             name, transcript = str(data.get("name", "")).strip(), str(data.get("transcript", "")).strip()
             reference = str(data.get("reference", ""))
-            source = ROOT.parent / "TTS" / "cache" / "references" / reference
+            source = ROOT.parents[1] / "inference/TTS" / "cache" / "references" / reference
             if not 1 <= len(name) <= 80 or not 1 <= len(transcript) <= 1000 or Path(reference).name != reference or not source.is_file():
                 raise ValueError("Füge Name, Referenzaufnahme und Transkript für das Stimmenprofil hinzu.")
             avatar = source_path(data["avatar"]) if data.get("avatar") else None
@@ -544,12 +557,12 @@ def router(studio):
         await file.close()
         if len(data) > 25*1024*1024:
             raise HTTPException(400, "Die Referenzaufnahme darf höchstens 25 MB groß sein.")
-        path = ROOT.parent / "TTS" / "cache" / "references" / (uuid.uuid4().hex+".wav")
+        path = ROOT.parents[1] / "inference/TTS" / "cache" / "references" / (uuid.uuid4().hex+".wav")
         path.parent.mkdir(parents=True, exist_ok=True)
         source = path.with_suffix(extension+".upload")
         source.write_bytes(data)
         def convert():
-            ffmpeg = ROOT.parent / "TTS" / "tools" / "ffmpeg" / "ffmpeg.exe"
+            ffmpeg = ROOT.parents[1] / "inference/TTS" / "tools" / "ffmpeg" / "ffmpeg.exe"
             result = subprocess.run([str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
                 "-t", "31", "-ac", "1", "-ar", "24000", str(path)], capture_output=True, timeout=60,
                 creationflags=subprocess.CREATE_NO_WINDOW)
@@ -595,7 +608,7 @@ def router(studio):
                                    profile_id=profile["id"], profile_name=profile["name"])
                 else:
                     name = str(data.get("reference", ""))
-                    path = ROOT.parent / "TTS" / "cache" / "references" / name
+                    path = ROOT.parents[1] / "inference/TTS" / "cache" / "references" / name
                     transcript = str(data.get("reference_text", "")).strip()
                     if Path(name).name != name or not path.is_file() or not 1 <= len(transcript) <= 1000:
                         raise ValueError("Wähle eine Referenzaufnahme und füge deren gesprochenen Text hinzu.")

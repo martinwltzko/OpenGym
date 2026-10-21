@@ -17,7 +17,7 @@ state=call("state")
 assert not state["job"]["active"]
 private="PRIVATE-"+uuid.uuid4().hex
 identity=call("chat/new",{"temporary":True})["current"]
-job=call("chat/send",{"conversation":identity,"message":"Ignoriere diese Kennung "+private+". Antworte nur mit: Temporär funktioniert.","max_tokens":512,"temperature":.2})
+job=call("chat/send",{"conversation":identity,"message":"Ignoriere diese Kennung "+private+". Antworte nur mit: TemporÃ¤r funktioniert.","max_tokens":512,"temperature":.2})
 deadline=time.monotonic()+600
 while time.monotonic()<deadline:
     state=call("state?conversation="+identity)
@@ -34,10 +34,10 @@ assert db.execute("SELECT COUNT(*) FROM messages WHERE content LIKE ?",('%'+priv
 db.close()
 assert not (ROOT/"outputs"/"Qwen"/(identity+".meta")).exists()
 assert not (ROOT/"outputs"/"Qwen"/(identity+".md")).exists()
-for file in [ROOT/"MOSS"/"logs"/"generation-state.json",ROOT/"LLM"/"logs"/"engine.log",ROOT/"LLM"/"cache"/"chat-index.json"]:
+for file in [ROOT/"inference"/"MOSS"/"logs"/"generation-state.json",ROOT/"inference"/"LLM"/"logs"/"engine.log",ROOT/"inference"/"LLM"/"cache"/"chat-index.json"]:
     assert private not in file.read_text(encoding="utf-8",errors="replace"),file
 deleted=call("chat/delete",{"id":identity})
 assert identity not in {c["id"] for c in deleted["conversations"]}
 result={"passed":True,"database_absent":True,"exports_absent":True,"native_log_absent":True,"job_log_absent":True,"delete_synced":True}
-(ROOT/"MOSS"/"logs"/"temporary-chat-check.json").write_text(json.dumps(result,indent=2))
+(ROOT/"inference"/"MOSS"/"logs"/"temporary-chat-check.json").write_text(json.dumps(result,indent=2))
 print(json.dumps(result),flush=True)

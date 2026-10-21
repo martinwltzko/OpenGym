@@ -49,7 +49,7 @@ class Credentials:
         if not isinstance(identity, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", identity):
             raise ValueError("Schlüssel-ID: Kleinbuchstaben, Ziffern, Bindestrich oder Unterstrich.")
         if identity == "huggingface":
-            return self.root / "Audio" / "credentials" / "huggingface.dpapi"
+            return self.root / "inference" / "Audio" / "credentials" / "huggingface.dpapi"
         return self.directory / (identity + ".dpapi")
 
     def get(self, identity):

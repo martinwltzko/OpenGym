@@ -118,7 +118,8 @@ class PluginContext:
         self.studio=manager.studio
         self.data=self.root/'data/plugin-data'/identity
         self.data.mkdir(parents=True,exist_ok=True)
-        self.outputs=self.root/'outputs'
+        self.outputs=self.root/'outputs/plugins'/identity
+        self.outputs.mkdir(parents=True,exist_ok=True)
         self.models=self.studio.models
         self.jobs=self.studio.jobs
     def prepare(self, engine): self.studio.prepare_engine(engine)

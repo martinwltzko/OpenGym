@@ -3,8 +3,9 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent.parent
 APPLICATION = PROJECT / "app"
-MOSS = PROJECT / "MOSS"
-IMAGE = PROJECT / "Qwen-Image"
-CHAT = PROJECT / "LLM"
-VOICE = PROJECT / "TTS"
+INFERENCE = PROJECT / "inference"
+MOSS = INFERENCE / "MOSS"
+IMAGE = INFERENCE / "Qwen-Image"
+CHAT = INFERENCE / "LLM"
+VOICE = INFERENCE / "TTS"
 OUTPUTS = PROJECT / "outputs"
