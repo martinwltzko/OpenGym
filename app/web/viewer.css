@@ -1,0 +1,40 @@
+/* A contained, safe-area aware photo view. Controls never scroll off screen. */
+html.image-viewer-open,html.image-viewer-open body{overflow:hidden;overscroll-behavior:none;scrollbar-gutter:auto}
+#image-dialog{inset:0;margin:auto;padding:0;width:min(1100px,calc(100vw - 48px));height:min(920px,calc(100dvh - 48px));max-width:none;max-height:none;border:1px solid #ffffff26;border-radius:26px;background:#101014;color:#f7f7fa;overflow:hidden;scrollbar-gutter:auto;box-shadow:0 32px 120px #0009}
+#image-dialog[open]{display:flex;flex-direction:column}
+#image-dialog::backdrop{background:#050508ad;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+#image-dialog .viewer-top{flex:0 0 auto;min-height:64px;padding:10px 18px;gap:16px;background:#ffffff06;border-bottom:1px solid #ffffff12}
+#viewer-back{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;padding:9px 12px;border:1px solid #ffffff20;border-radius:99px;background:#ffffff0d;color:#fff;font-size:14px;font-weight:600;min-height:44px}
+#viewer-back svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+#viewer-model{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:#d5d5de}
+#image-dialog .viewer-canvas{position:relative;display:flex;align-items:center;justify-content:center;flex:1 1 auto;min-height:0;overflow:hidden;background:#08080b}
+#viewer-image{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;background:transparent;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto;touch-action:pinch-zoom}
+#viewer-image-status{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:24px;text-align:center;font-size:14px;color:#b9b9c5;pointer-events:none}
+#viewer-image-status[hidden]{display:none}
+#image-dialog .viewer-info{display:flex;flex-direction:column;flex:0 0 auto;max-height:35%;overflow:hidden;padding:16px 20px 18px;border-top:1px solid #ffffff12;background:#ffffff06;overscroll-behavior:contain}
+#image-dialog .viewer-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:0 0 auto}
+#image-dialog .viewer-actions .primary{background:#e9ddff;color:#251337;border:1px solid #ffffff35}
+#image-dialog .viewer-actions .secondary,#viewer-meta{background:#ffffff0c;color:#f1eff7;border:1px solid #ffffff20}
+#image-dialog .viewer-actions :is(button,a){min-height:44px;border-radius:14px;font-size:13px}
+#image-dialog [hidden]{display:none}
+#image-dialog #viewer-save-hint{flex:0 0 auto;margin:10px 0 0;font-size:12px;line-height:1.5;color:#b9b9c5;white-space:normal;overflow-wrap:anywhere}
+#viewer-description{min-height:0;overflow:auto;overscroll-behavior:contain;margin:12px 0 0;color:#bbb8c8;font-size:12px}
+#viewer-description summary{cursor:pointer;padding:4px 0;min-height:28px}
+#image-dialog #viewer-prompt{max-height:100px;overflow:auto;margin:8px 0 0;color:#d3d0dd;font-size:12px;line-height:1.55}
+#image-dialog :focus-visible{outline:2px solid #d5bcff;outline-offset:3px}
+#image-dialog.viewer-mobile-app :is(#viewer-download,#viewer-meta){display:none}
+@media(max-width:760px),(pointer:coarse),(display-mode:standalone){
+ #image-dialog{inset:0;width:100%;height:100dvh;max-width:100%;max-height:100dvh;margin:0;border:0;border-radius:0;box-shadow:none}
+ #image-dialog .viewer-top{min-height:calc(64px + env(safe-area-inset-top));padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left))}
+ #image-dialog .viewer-info{max-height:38%;padding:14px max(18px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+ #image-dialog .viewer-actions{flex-wrap:nowrap}
+ #viewer-share{flex:1;min-width:0}
+ #viewer-edit{flex:0 0 auto}
+ #image-dialog .viewer-actions :is(button,a){padding:12px 14px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #image-dialog .viewer-top{min-height:48px;padding-top:4px;padding-bottom:4px}
+ #image-dialog .viewer-info{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom));max-height:44%}
+ #image-dialog #viewer-save-hint{margin-top:5px;font-size:11px}
+ #viewer-description{display:none}
+}

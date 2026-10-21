@@ -96,8 +96,7 @@ function renderGallery(total){$('#gallery').className='feed'+(S.layout==='grid'?
 $('#gallery').onclick=e=>{const edit=e.target.closest('[data-edit]'),view=e.target.closest('[data-view]');if(edit)useForEdit(S.items[+edit.dataset.edit]);else if(view)showImage(S.items[+view.dataset.view])};
 $('#layout-toggle').onclick=()=>{S.layout=S.layout==='grid'?'feed':'grid';localStorage.setItem('opengym.layout',S.layout);renderGallery(+(S.galleryTotal||S.items.length))};
 $('#gallery-filters').onclick=e=>{const b=e.target.closest('[data-filter]');if(!b)return;S.filter=b.dataset.filter;S.page=1;$('#gallery-filters').querySelectorAll('button').forEach(x=>x.classList.toggle('selected',x===b));loadGallery(true)};
-function showImage(p){S.viewer=p;$('#viewer-model').textContent=p.model;$('#viewer-image').src=p.url;$('#viewer-image').alt=p.prompt||'Generiertes Bild';$('#viewer-prompt').textContent=p.prompt;$('#viewer-download').href=p.url+'?download=true';$('#viewer-meta').href=p.meta_url+'?download=true';$('#image-dialog').showModal()}
-$('#viewer-edit').onclick=()=>{useForEdit(S.viewer);$('#image-dialog').close()};
+function showImage(p){window.OpenGymImageViewer?.open(p)}
 function useForEdit(p){S.editImages=[{source:p.source,url:p.url,name:p.model||'Galeriebild'}];renderEditImages();setTab('edit');toast('Bild in die Bearbeitung übernommen.')}
 function renderEditImages(){$('#edit-images').innerHTML=S.editImages.map((p,i)=>`<div class="reference-item"><img src="${esc(p.url)}" alt="${i===0?'Hauptbild':'Referenzbild'}"><button type="button" class="icon-button" data-remove-reference="${i}" aria-label="Referenz ${i+1} entfernen">${icon('close')}</button><span>${i===0?'Hauptbild':`Referenz ${i+1}`}</span></div>`).join('')}
 $('#edit-images').onclick=e=>{const b=e.target.closest('[data-remove-reference]');if(b){S.editImages.splice(+b.dataset.removeReference,1);renderEditImages()}};

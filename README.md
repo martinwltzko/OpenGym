@@ -65,6 +65,8 @@ Die Energiewerte sind eine Schätzung aus Stichproben, keine Messung des gesamte
 
 **iPhone-Startsymbol:** In Safari die HTTPS-Tailscale-Adresse öffnen und über „Teilen“ → „Zum Home-Bildschirm“ hinzufügen. OpenGym bringt ein eigenes Logo, ein Apple-Touch-Icon und ein Web-App-Manifest mit. Bei einem älteren gespeicherten Symbol den Eintrag neu hinzufügen. Original, Icon-Exporte und der verwendete Bildprompt liegen unter [`app/web/branding/`](app/web/branding/README.md).
 
+**Bildansicht auf dem Handy:** Antippen öffnet das Original innerhalb der App im Vollbild. „Zurück“ führt zu Spaces; auch die Browser-Zurück-Taste schließt zuerst die Vorschau. Über „Teilen / Sichern“ und anschließend „Bild sichern“ im iOS-Teilen-Menü lässt sich das Original in Fotos ablegen. Die Datei wird vor dem Antippen vorbereitet; ein abgebrochenes Teilen-Menü lässt die Vorschau offen. Ohne Dateifreigabe im Browser kann das Bild direkt in der Vorschau lange gedrückt werden. Mobile Bild- und Thumbnail-Downloads öffnen ebenfalls diese Ansicht, damit die Home-Bildschirm-App nicht in einer Dateiansicht ohne Zurück landet. Am Desktop bleibt der normale Download verfügbar.
+
 ## Aufträge und Speicher
 
 Es läuft genau ein Modellauftrag. Weitere **Bildgenerierungen und Bildbearbeitungen** werden in die gemeinsame Warteschlange aufgenommen und starten der Reihe nach. Die Warteschlange zeigt ab dem ersten Sampling-Schritt das aktuelle Vorschaubild samt Schrittzähler; nach Abschluss bleibt das fertige Bild sichtbar. Alle Geräte sehen denselben Fortschritt, dieselbe Sampling-Vorschau und Warteschlange und können Aufträge stoppen oder entfernen. Beim Beenden von OpenGym werden ungestartete Aufträge verworfen.
