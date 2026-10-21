@@ -1,23 +1,52 @@
-# Personal state, generated media and projects never belong in the source repo.
-/data/
+# OpenGym source repository. Keep code, setup scripts, default configurations,
+# download manifests, source locks, tests, docs and branding under version control.
+
+# Local weights, personal state, generated media and coding projects.
 /models/
+/data/
+/outputs/
+/workspaces/
+
+# Credentials and machine-specific environment / certificates.
+.env
+.env.*
+!.env.example
+!.env.template
+*.dpapi
+*.pem
+*.key
+*.p12
+*.pfx
+**/credentials/
+/inference/MOSS/phone-access.json
+/inference/OpenCode/opencode.json
+
+# Private runtimes, package caches, logs, downloaded tools and upstream checkouts.
+**/runtime/
+**/cache/
+**/logs/
+**/tools/
+.cache/
+node_modules/
 /inference/**/source/
 /inference/**/models/
 /inference/**/installation-ready.json
 /inference/**/runtime-ready.json
 /inference/MOSS/backups/
-/inference/MOSS/phone-access.json
+/inference/TTS/requirements.lock.txt
+/inference/Audio/*/requirements.lock.txt
+
+# ComfyUI uploads, generated files, settings and downloaded extensions.
 /inference/Qwen-Image/inputs/
 /inference/Qwen-Image/input/
 /inference/Qwen-Image/output/
 /inference/Qwen-Image/user/
 /inference/Qwen-Image/custom_nodes/
 /inference/Qwen-Image/examples/
+
+# Voice recordings and local agent state.
 /inference/TTS/voices/
 /inference/TTS/references/
-/inference/TTS/requirements.lock.txt
-/inference/Audio/credentials/
-/inference/Audio/*/requirements.lock.txt
 /inference/OpenCode/config/
 /inference/OpenCode/data/
 /inference/OpenCode/home/
@@ -25,66 +54,78 @@
 /inference/OpenCode/temp/
 /inference/OpenCode/source-reference/
 /inference/OpenCode/live-check.json
-/inference/OpenCode/opencode.json
-/outputs/
-/workspaces/
-/.cache/
+
+# Weight formats are also excluded if accidentally placed outside /models.
+# JSON manifests and small source fixtures remain trackable.
+*.safetensors
+*.gguf
+*.gguf.*
+*.ckpt
+*.pth
+*.pt
+*.onnx
+*.tflite
+*.bin
+
+# SQLite databases, journals and private runtime state.
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Python environments, generated package/build files and test caches.
 __pycache__/
 *.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+build/
+dist/
+
+# Compiled launchers, debug symbols, interrupted transfers and release exports.
+*.exe
+*.dll
+*.pdb
 *.part
-*.dpapi
 *.log
-/.venv/
-/OpenGym.exe
+*.tmp
+*.bak
 /OpenGym-source.zip
 /OpenGym.bundle
-# Private model packages and downloaded upstream checkouts.
-/**/runtime/
-/**/cache/
-/**/logs/
-/**/tools/
-/MOSS/models/
-/MOSS/source/
-/MOSS/backups/
-/MOSS/phone-access.json
-/MOSS/installation-ready.json
-/Qwen-Image/models/
-/Qwen-Image/source/
-/Qwen-Image/output/
-/Qwen-Image/input/
-/Qwen-Image/inputs/
-/Qwen-Image/examples/
-/Qwen-Image/user/
-/Qwen-Image/installation-ready.json
-/LLM/models/
-/LLM/installation-ready.json
-/TTS/models/
-/TTS/voices/
-/TTS/references/
-/TTS/runtime-ready.json
-/TTS/installation-ready.json
-/TTS/requirements.lock.txt
-/Audio/credentials/
-/Audio/ACE-Step/models/
-/Audio/ACE-Step/source/
-/Audio/ACE-Step/runtime-ready.json
-/Audio/ACE-Step/requirements.lock.txt
-/Audio/Stable-Audio/models/
-/Audio/Stable-Audio/source/
-/Audio/Stable-Audio/runtime-ready.json
-/Audio/Stable-Audio/requirements.lock.txt
-/OpenCode/config/
-/OpenCode/data/
-/OpenCode/home/
-/OpenCode/state/
-/OpenCode/temp/
-/OpenCode/source-reference/
-/OpenCode/installation-ready.json
-/OpenCode/live-check.json
-/OpenCode/opencode.json
-# Optional upstream demo photographs (not needed by OpenGym).
+
+# Only the bundled example plugin ZIP is distributed with this repository.
+# Editable plugin source under /plugins/src and the plugin docs stay tracked.
+/plugins/*.zip
+!/plugins/tts-dialogue.zip
+
+# Optional upstream demonstration photographs.
 /app/models/moss_source/assets/images/
 /app/models/moss_source/assets/comparison/
 /app/models/moss_source/assets/samples/
 /app/models/moss_source/assets/showcase/
 /app/models/moss_source/assets/teaser.webp
+
+# Per-machine editor / assistant configuration and operating-system metadata.
+/.codex/
+/.agents/
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
