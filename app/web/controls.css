@@ -1,0 +1,60 @@
+/* Precise values and generous touch targets, with native range semantics. */
+.parameter-field{min-width:0;margin:0 0 10px;align-self:start;container-type:inline-size}
+.parameter-heading{display:flex;align-items:center;gap:7px;min-height:42px}
+.parameter-heading>label{flex:1;margin:0!important;font-size:12px;font-weight:550;color:var(--text);min-width:0}
+.parameter-value{display:flex;align-items:center;flex-shrink:0;gap:3px;min-height:38px;border:1px solid var(--line);border-radius:11px;background:var(--theme-field,#f7f6f9);transition:border-color .16s ease,box-shadow .16s ease}
+.parameter-value:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)}
+.parameter-field .parameter-number{appearance:textfield;-moz-appearance:textfield;width:61px!important;min-width:0;padding:7px 8px!important;margin:0!important;border:0!important;border-radius:10px;background:transparent!important;box-shadow:none!important;outline-offset:1px;text-align:center;font-size:14px;font-weight:550;font-variant-numeric:tabular-nums;color:var(--text)}
+.parameter-number::-webkit-inner-spin-button,.parameter-number::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.parameter-unit{font-size:10px;color:var(--muted);padding-right:10px}
+.parameter-reset{display:grid;place-items:center;flex-shrink:0;width:32px;height:38px;border:0;border-radius:10px;background:transparent;color:var(--muted)}
+.parameter-reset svg{width:15px;height:15px;stroke-width:1.7}
+.parameter-reset:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.parameter-field .parameter-slider{display:block;appearance:none;-webkit-appearance:none;width:100%;height:38px!important;margin:3px 0 0!important;padding:0!important;border:0!important;border-radius:0;background:transparent!important;cursor:pointer;outline-offset:0;touch-action:pan-y;--parameter-track:var(--line);--parameter-fill:0%}
+.parameter-slider::-webkit-slider-runnable-track{height:5px;border-radius:999px;background:linear-gradient(to right,var(--accent) 0 var(--parameter-fill),var(--parameter-track) var(--parameter-fill) 100%)}
+.parameter-slider::-moz-range-track{height:5px;border-radius:999px;background:var(--parameter-track)}
+.parameter-slider::-moz-range-progress{height:5px;border-radius:999px;background:var(--accent)}
+.parameter-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:23px;height:23px;margin-top:-9px;border:1px solid #ffffffd9;border-radius:50%;background:linear-gradient(160deg,#fff,#f4f2f7);box-shadow:0 1px 3px #22143224,0 3px 9px #22143220;transition:box-shadow .15s ease,transform .15s ease}
+.parameter-slider::-moz-range-thumb{width:21px;height:21px;border:1px solid #ffffffd9;border-radius:50%;background:linear-gradient(160deg,#fff,#f4f2f7);box-shadow:0 1px 3px #22143224,0 3px 9px #22143220;transition:box-shadow .15s ease,transform .15s ease}
+.parameter-slider:active::-webkit-slider-thumb{transform:scale(1.1);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 12%,transparent),0 3px 9px #22143226}
+.parameter-slider:active::-moz-range-thumb{transform:scale(1.1);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 12%,transparent),0 3px 9px #22143226}
+.parameter-slider:focus-visible{outline:2px solid var(--accent);border-radius:8px}
+.parameter-scale{display:flex;justify-content:space-between;margin-top:-2px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums;line-height:1.2}
+.parameter-step{display:grid;place-items:center;width:36px;min-height:38px;border:0;border-radius:10px;background:transparent;color:var(--accent);font-size:22px;font-weight:400;line-height:1}
+.parameter-step:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.parameter-stepper-field .parameter-heading{min-height:74px;align-items:flex-start;padding-top:0}
+.parameter-stepper-field .parameter-heading>label{padding-top:10px}
+.parameter-stepper-field .parameter-number{width:34px!important;padding-left:0!important;padding-right:0!important}
+.parameter-stepper-field .parameter-reset{display:none}
+.parameter-disabled{opacity:.5}
+.parameter-settings-list{display:grid;gap:13px}
+.parameter-settings-list h4{font-size:12px;margin:20px 0 0;color:var(--muted);font-weight:550}
+.parameter-range-row{display:grid;grid-template-columns:minmax(0,1fr) 90px 90px;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line)}
+.parameter-range-title strong{display:block;font-size:13px;font-weight:550}
+.parameter-range-title small{display:block;margin-top:5px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.parameter-range-row>label{font-size:10px;color:var(--muted);display:grid;gap:5px}
+.parameter-range-row input{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--theme-field,#f7f6f9);color:var(--text);font:inherit;font-size:14px;font-variant-numeric:tabular-nums;padding:10px 8px}
+.parameter-settings-actions{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:15px}
+.parameter-settings-status{min-height:18px;font-size:12px;color:var(--muted);margin:16px 0 0}
+@container(max-width:205px){
+  .parameter-heading{flex-wrap:wrap}
+  .parameter-heading>label{flex-basis:100%;min-height:20px}
+  .parameter-reset{margin-left:auto}
+  .parameter-stepper-field .parameter-heading>label{padding-top:0}
+}
+@media(max-width:640px){
+  .parameter-heading{gap:4px;flex-wrap:wrap}
+  .parameter-heading>label{flex-basis:100%;font-size:12px;min-height:20px;margin-bottom:3px!important}
+  .parameter-field .parameter-number{font-size:16px;min-height:40px}
+  .parameter-value{min-height:42px}
+  .parameter-reset{width:38px;height:42px;margin-left:auto}
+  .parameter-field .parameter-slider{height:44px!important;margin-top:0!important}
+  .parameter-step{width:32px;min-height:42px}
+  .parameter-stepper-field .parameter-heading{padding:0;min-height:0}
+  .parameter-stepper-field .parameter-heading>label{padding-top:0}
+  .parameter-range-row{grid-template-columns:minmax(0,1fr) 76px 76px;gap:8px}
+  .parameter-range-row input{font-size:16px;min-height:44px}
+  .parameter-range-title small{line-height:1.5}
+}
+@media(prefers-reduced-motion:reduce){.parameter-field *{transition:none!important}}
+@media(forced-colors:active){.parameter-slider{appearance:auto!important;-webkit-appearance:auto!important}.parameter-value{border:1px solid ButtonText}.parameter-number{color:CanvasText}.parameter-slider::-webkit-slider-thumb{background:ButtonText;border-color:ButtonText}.parameter-slider::-webkit-slider-runnable-track{background:CanvasText}}

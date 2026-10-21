@@ -1,5 +1,5 @@
 /* Shared image folders, touch sorting and deletion in the gallery's organize mode. */
-const G = {group: null, organizing: false, loading: false, drag: null, hold: null, suppress: 0, ghost: null};
+const G = {group: null, organizing: false, loading: false, drag: null, hold: null, suppress: 0, ghost: null, savingOrder: false};
 const galleryBar = document.createElement('div');
 galleryBar.className = 'gallery-folder-heading';
 galleryBar.hidden = true;
@@ -18,6 +18,7 @@ outsideDrop.dataset.dropOutside = 'true';
 outsideDrop.textContent = 'In die Gesamtansicht verschieben';
 outsideDrop.hidden = true;
 $('#gallery').before(outsideDrop);
+const orderHint=document.createElement('p');orderHint.className='gallery-order-hint';orderHint.hidden=true;orderHint.textContent='Zum Sortieren an den Rand ziehen. Die Mitte gruppiert Bilder. Alternativ die Pfeiltasten am Bild verwenden.';outsideDrop.after(orderHint);
 const galleryDialog = document.createElement('dialog');
 galleryDialog.className = 'sheet confirm-dialog';
 galleryDialog.id = 'gallery-action-dialog';
@@ -44,6 +45,7 @@ function galleryConfirm(title, description, label, callback, rename = false) {
 }
 function setOrganizing(value) {
   G.organizing = value;
+  orderHint.hidden = !value;
   if (value) { S.layout = 'grid'; localStorage.setItem('opengym.layout', 'grid'); }
   organizeButton.setAttribute('aria-label', value ? 'Ordnen beenden' : 'Galerie ordnen');
   organizeButton.classList.toggle('organizing-done', value);
@@ -61,7 +63,7 @@ $('#gallery-rename').onclick = () => {
 };
 
 loadGallery = async function(force = false) {
-  if (G.loading) return;
+  if (G.loading || G.savingOrder || G.drag?.active) return;
   G.loading = true;
   try {
     const data = await api(`gallery?page=${S.page}&model=${encodeURIComponent(S.filter)}${G.group ? '&group='+encodeURIComponent(G.group.id) : ''}`);
@@ -81,6 +83,22 @@ loadGallery = async function(force = false) {
   finally { G.loading = false; }
 };
 
+function galleryOrderControls(item,index) {
+  if(!G.organizing)return '';
+  const first=S.page===1&&index===0,last=S.page===S.pages&&index===S.items.length-1;
+  return `<div class="gallery-order-controls" role="group" aria-label="Bildreihenfolge"><button type="button" data-order-item="${esc(item.id)}" data-order-direction="-1" aria-label="Nach vorne verschieben" ${first?'disabled':''}>←</button><button type="button" data-order-item="${esc(item.id)}" data-order-direction="1" aria-label="Nach hinten verschieben" ${last?'disabled':''}>→</button></div>`;
+}
+async function moveGalleryItem(data) {
+  if(G.savingOrder)return;
+  G.savingOrder=true;
+  $('#gallery').setAttribute('aria-busy','true');
+  try { await api('gallery/order',{...data,group:G.group?.id||null,model:S.filter});S.galleryRevision=''; }
+  finally { G.savingOrder=false;$('#gallery').removeAttribute('aria-busy'); }
+  await loadGallery(true);
+  const button=[...document.querySelectorAll('[data-order-item]')].find(b=>b.dataset.orderItem===data.item&&Number(b.dataset.orderDirection)===data.direction);
+  button?.focus({preventScroll:true});
+}
+
 renderGallery = function(total) {
   const grid = S.layout === 'grid' || G.organizing;
   $('#gallery').className = 'feed' + (grid ? ' grid' : '') + (G.organizing ? ' organizing' : '');
@@ -88,15 +106,22 @@ renderGallery = function(total) {
   $('#layout-toggle').setAttribute('aria-label', grid ? 'Zur Feedansicht wechseln' : 'Zur Rasteransicht wechseln');
   $('#layout-toggle').hidden = G.organizing;
   $('#gallery').innerHTML = S.items.length ? S.items.map((p, index) => {
-    if (p.type === 'group') return `<article class="post gallery-group" data-drop-group="${esc(p.group_id)}">${G.organizing ? `<button class="gallery-remove" data-dissolve-group="${esc(p.group_id)}" aria-label="Gruppe auflösen: ${esc(p.name)}">−</button>` : ''}<button class="group-cover" data-open-group="${index}" aria-label="Gruppe öffnen: ${esc(p.name)}"><span class="group-mosaic">${p.previews.map(url => `<img src="${esc(url)}" alt="" loading="lazy">`).join('')}</span><span class="group-caption"><strong>${esc(p.name)}</strong><span>${p.count} Bilder</span></span></button></article>`;
-    return `<article class="post" data-drop-image="${esc(p.id)}">${G.organizing ? `<button class="gallery-remove" data-delete-image="${index}" aria-label="Bild löschen">−</button>${G.group ? `<button class="gallery-ungroup" data-ungroup-image="${index}" aria-label="Bild aus Gruppe entfernen">↗</button>` : ''}` : ''}<div class="post-heading"><span class="avatar ${p.model === 'MOSS' ? '' : 'qwen-avatar'}">${p.model === 'MOSS' ? 'M' : 'Q'}</span><div class="post-identity"><strong>${esc(p.model)}</strong><span>${esc(age(p.created_at))}</span></div><button class="icon-button" data-view="${index}" aria-label="Bild vergrößern">${icon('image')}</button></div><button class="post-image" data-view="${index}" data-drag-image="${esc(p.id)}" aria-label="Bild in voller Größe ansehen"><img src="${esc(p.url)}" alt="${esc(p.prompt || 'Generiertes Bild')}" loading="lazy" decoding="async" draggable="false"></button><div class="post-actions"><button class="edit-action" data-edit="${index}">${icon('edit')}<span>Bearbeiten</span></button><a class="icon-button download" href="${esc(p.url)}?download=true" download aria-label="Bild herunterladen">${icon('download')}</a><a class="icon-button" href="${esc(p.meta_url)}?download=true" download aria-label="Metadaten herunterladen">${icon('info')}</a></div><div class="post-caption"><p><strong>${esc(p.model)}</strong>${esc(p.prompt || '')}</p><div class="post-meta">${esc(date(p.created_at))}</div></div></article>`;
+    if (p.type === 'group') return `<article class="post gallery-group" data-sort-item="${esc(p.id)}" data-drop-group="${esc(p.group_id)}">${G.organizing ? `<button class="gallery-remove" data-dissolve-group="${esc(p.group_id)}" aria-label="Gruppe auflösen: ${esc(p.name)}">−</button>` : ''}<button class="group-cover" data-drag-item="${esc(p.id)}" data-open-group="${index}" aria-label="Gruppe öffnen: ${esc(p.name)}"><span class="group-mosaic">${p.previews.map(url => `<img src="${esc(url)}" alt="" loading="lazy" draggable="false">`).join('')}</span><span class="group-caption"><strong>${esc(p.name)}</strong><span>${p.count} Bilder</span></span></button>${galleryOrderControls(p,index)}</article>`;
+    return `<article class="post" data-sort-item="${esc(p.id)}" data-drop-image="${esc(p.id)}">${G.organizing ? `<button class="gallery-remove" data-delete-image="${index}" aria-label="Bild löschen">−</button>${G.group ? `<button class="gallery-ungroup" data-ungroup-image="${index}" aria-label="Bild aus Gruppe entfernen">↗</button>` : ''}` : ''}${window.OpenGymThumbnails?.tools(p)||''}<div class="post-heading"><span class="avatar ${p.model === 'MOSS' ? '' : 'qwen-avatar'}">${p.model === 'MOSS' ? 'M' : 'Q'}</span><div class="post-identity"><strong>${esc(p.model)}</strong><span>${esc(age(p.created_at))}</span></div><button class="icon-button" data-view="${index}" aria-label="Bild vergrößern">${icon('image')}</button></div><button class="post-image" data-view="${index}" data-drag-image="${esc(p.id)}" data-drag-item="${esc(p.id)}" aria-label="Bild in voller Größe ansehen"><img src="${esc(grid&&p.thumbnail?.url?p.thumbnail.url:p.url)}" alt="${esc(p.prompt || 'Generiertes Bild')}" loading="lazy" decoding="async" draggable="false"></button>${galleryOrderControls(p,index)}<div class="post-actions"><button class="edit-action" data-edit="${index}">${icon('edit')}<span>Bearbeiten</span></button><a class="icon-button download" href="${esc(p.url)}?download=true" download aria-label="Bild herunterladen">${icon('download')}</a><a class="icon-button" href="${esc(p.meta_url)}?download=true" download aria-label="Metadaten herunterladen">${icon('info')}</a></div><div class="post-caption"><p><strong>${esc(p.model)}</strong>${esc(p.prompt || '')}</p><div class="post-meta">${esc(date(p.created_at))}</div></div></article>`;
   }).join('') : `<div class="empty">${icon('image')}<h3>${G.group ? 'Gruppe leer' : 'Keine Bilder'}</h3></div>`;
   $('#gallery-pagination').innerHTML = total ? `<button id="gallery-prev" ${S.page === 1 ? 'disabled' : ''}>← Neuere</button><span>${S.page} / ${S.pages}</span><button id="gallery-next" ${S.page === S.pages ? 'disabled' : ''}>Ältere →</button>` : '';
-  if ($('#gallery-prev')) $('#gallery-prev').onclick = () => { S.page--; loadGallery(true); };
-  if ($('#gallery-next')) $('#gallery-next').onclick = () => { S.page++; loadGallery(true); };
+  const changePage = async delta => {
+    S.page += delta;
+    await loadGallery(true);
+    window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  };
+  if ($('#gallery-prev')) $('#gallery-prev').onclick = () => changePage(-1);
+  if ($('#gallery-next')) $('#gallery-next').onclick = () => changePage(1);
 };
 $('#gallery').onclick = e => {
-  if (Date.now() < G.suppress) return;
+  if (Date.now() < G.suppress || G.savingOrder || e.target.closest('.asset-thumb-tools')) return;
+  const reorder=e.target.closest('[data-order-item]');
+  if(reorder){action(()=>moveGalleryItem({item:reorder.dataset.orderItem,direction:Number(reorder.dataset.orderDirection)}));return;}
   const group = e.target.closest('[data-open-group]');
   if (group) {
     const item = S.items[+group.dataset.openGroup];
@@ -120,17 +145,19 @@ $('#gallery').onclick = e => {
   if (edit) useForEdit(S.items[+edit.dataset.edit]);
   else if (view && !G.organizing) showImage(S.items[+view.dataset.view]);
 };
-$('#gallery').addEventListener('contextmenu', e => { if (e.target.closest('[data-drag-image]')) e.preventDefault(); });
+$('#gallery').addEventListener('contextmenu', e => { if (e.target.closest('[data-drag-item]')) e.preventDefault(); });
+$('#gallery').addEventListener('touchmove', e => { if(G.drag?.allowed)e.preventDefault(); }, {passive:false});
 $('#gallery').addEventListener('pointerdown', e => {
-  if (e.button !== 0 || e.target.closest('.gallery-remove,.gallery-ungroup')) return;
-  const image = e.target.closest('[data-drag-image]');
+  if (e.button !== 0 || e.target.closest('.gallery-remove,.gallery-ungroup,.gallery-order-controls')) return;
+  const image = e.target.closest('[data-drag-item]');
   if (!image) return;
-  const item = S.items.find(p => p.id === image.dataset.dragImage);
-  G.drag = {id:item.id, url:item.url, x:e.clientX, y:e.clientY, type:e.pointerType, pointer:e.pointerId, active:false, allowed:G.organizing};
+  if(G.savingOrder)return;
+  const item = S.items.find(p => p.id === image.dataset.dragItem);
+  G.drag = {id:item.id, url:item.url||item.previews?.[0], x:e.clientX, y:e.clientY, type:e.pointerType, pointer:e.pointerId, active:false, allowed:G.organizing};
   if (!G.organizing) G.hold = setTimeout(() => {
     if (G.drag) $('#gallery').setPointerCapture(G.drag.pointer);
     setOrganizing(true); G.suppress = Date.now()+1000;
-    if (G.drag) G.drag.allowed = true;
+    if (G.drag) {G.drag.allowed = true;G.drag.held=true;}
   }, 550);
 });
 window.addEventListener('pointermove', e => {
@@ -149,23 +176,37 @@ window.addEventListener('pointermove', e => {
   if (!d.active) return;
   e.preventDefault();
   G.ghost.style.left = (e.clientX-45)+'px'; G.ghost.style.top = (e.clientY-45)+'px';
-  document.querySelectorAll('.gallery-drop-target').forEach(n => n.classList.remove('gallery-drop-target'));
-  const target = document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drop-image],[data-drop-group],[data-drop-outside]');
-  if (target && target.dataset.dropImage !== d.id) target.classList.add('gallery-drop-target');
+  clearGalleryDrop();
+  const drop=galleryDrop(e,d);
+  if(drop)drop.target.classList.add(drop.position==='before'?'gallery-insert-before':drop.position==='after'?'gallery-insert-after':'gallery-drop-target');
   if (e.clientY < 100) window.scrollBy(0,-12);
   else if (e.clientY > innerHeight-120) window.scrollBy(0,12);
 }, {passive:false});
+function clearGalleryDrop(){
+  document.querySelectorAll('.gallery-drop-target,.gallery-insert-before,.gallery-insert-after').forEach(n=>n.classList.remove('gallery-drop-target','gallery-insert-before','gallery-insert-after'));
+}
+function galleryDrop(e,d){
+  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-sort-item],[data-drop-outside]');
+  if(!target||target.dataset.sortItem===d.id)return null;
+  if(target.dataset.dropOutside)return d.id.startsWith('group:')?null:{target};
+  const rect=target.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
+  const sorting=G.group||d.id.startsWith('group:')||x<.25||x>.75||y<.15||y>.85;
+  return {target,position:sorting?(y<.15?'before':y>.85?'after':x<.5?'before':'after'):null};
+}
 function endGalleryDrag(e, cancelled = false) {
   clearTimeout(G.hold);
   const d = G.drag;
   if (!d) return;
+  const drop = !cancelled && d.active ? galleryDrop(e,d) : null;
   G.drag = null;
-  if (d.active || G.organizing) G.suppress = Date.now()+550;
-  const target = !cancelled && d.active ? document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drop-image],[data-drop-group],[data-drop-outside]') : null;
+  if($('#gallery').hasPointerCapture(d.pointer))$('#gallery').releasePointerCapture(d.pointer);
+  if (d.active || d.held) G.suppress = Date.now()+550;
   G.ghost?.remove(); G.ghost = null;
-  document.querySelectorAll('.gallery-drop-target').forEach(n => n.classList.remove('gallery-drop-target'));
-  if (!target || target.dataset.dropImage === d.id) return;
+  clearGalleryDrop();
+  if (!drop) return;
+  const target=drop.target;
   action(async () => {
+    if(drop.position){await moveGalleryItem({item:d.id,target:target.dataset.sortItem,position:drop.position});return;}
     if (target.dataset.dropOutside) await api('gallery/group/remove', {image:d.id});
     else await api('gallery/group', {image:d.id, target_image:target.dataset.dropImage || null, target_group:target.dataset.dropGroup || null});
     S.galleryRevision = ''; await loadGallery(true);

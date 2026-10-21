@@ -19,6 +19,10 @@ class GalleryGroups:
                 CREATE TABLE IF NOT EXISTS gallery_members (
                     image TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES gallery_groups(id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS gallery_order (
+                    scope TEXT NOT NULL, item TEXT NOT NULL, position INTEGER NOT NULL,
+                    PRIMARY KEY(scope,item)
+                );
             """)
 
     def snapshot(self):
@@ -26,6 +30,35 @@ class GalleryGroups:
             return [{"id": identity, "name": name, "created_at": created,
                 "images": [r[0] for r in db.execute("SELECT image FROM gallery_members WHERE group_id=? ORDER BY image", (identity,))]}
                 for identity, name, created in db.execute("SELECT id,name,created_at FROM gallery_groups")]
+
+    @staticmethod
+    def _ordered(items, ranks):
+        # New generations stay at the front; saved items retain the user's order.
+        return sorted(items, key=lambda item: (0, -item['created_at'], item['id'])
+                      if item['id'] not in ranks else (1, ranks[item['id']], item['id']))
+
+    def ordered(self, items, group=None):
+        with self.store.connect() as db:
+            ranks = dict(db.execute('SELECT item,position FROM gallery_order WHERE scope=?', (group or 'images',)))
+        return self._ordered(items, ranks)
+
+    def move(self, items, identity, target, position='before', group=None):
+        if position not in ('before', 'after') or identity == target:
+            raise ValueError('Ungültige Bildreihenfolge.')
+        available = {item['id'] for item in items}
+        if not isinstance(identity, str) or not isinstance(target, str) or identity not in available or target not in available:
+            raise ValueError('Das Bild oder die Gruppe ist nicht mehr verfügbar.')
+        scope = group or 'images'
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            ranks = dict(db.execute('SELECT item,position FROM gallery_order WHERE scope=?', (scope,)))
+            order = [item['id'] for item in self._ordered(items, ranks)]
+            order.remove(identity)
+            index = order.index(target) + (position == 'after')
+            order.insert(index, identity)
+            db.execute('DELETE FROM gallery_order WHERE scope=?', (scope,))
+            db.executemany('INSERT INTO gallery_order VALUES (?,?,?)', [(scope, item, index) for index, item in enumerate(order)])
+        return order
 
     @staticmethod
     def validate_image(identity):
@@ -102,6 +135,7 @@ class GalleryGroups:
     def dissolve(self, identity):
         with self.store.connect() as db:
             db.execute("DELETE FROM gallery_groups WHERE id=?", (identity,))
+            db.execute('DELETE FROM gallery_order WHERE scope=? OR item=?', (identity, 'group:'+identity))
 
     def remove(self, image):
         with self.store.connect() as db:
@@ -113,3 +147,5 @@ class GalleryGroups:
         path.unlink()
         path.with_suffix(".meta").unlink(missing_ok=True)
         self.remove(image)
+        with self.store.connect() as db:
+            db.execute('DELETE FROM gallery_order WHERE item=?', (image,))

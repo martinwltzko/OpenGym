@@ -24,15 +24,21 @@ Der PC muss eingeschaltet und das Handy mit Tailscale verbunden bleiben. Falls T
 
 Die Navigation gruppiert **Image** (Erstellen, Bearbeiten), **Chat** (Chats, Coding) und **Audio** (Voice, Music, Sound). Auf dem Handy stehen unten vier Hauptbereiche; die Unterbereiche erscheinen direkt darüber als schwebende Glas-Pille. **Spaces** bündelt die Ausgaben in den Tabs Bilder, Music, Sound Effects und Sprache.
 
-**Einstellungen → Darstellung** bietet Hell, Dunkel und System. Die Wahl wird pro Browser gespeichert; System folgt dem Gerät auch bei späteren Änderungen. Apps und Plugins verwenden dieselbe Palette.
+**Einstellungen → Darstellung** bietet Deutsch/Englisch sowie Hell, Dunkel und System. Sprache und Farbschema werden pro Browser gespeichert; System folgt dem Gerät auch bei späteren Änderungen. Prompts und eigene Inhalte bleiben unverändert. Apps und Plugins verwenden dieselbe Palette. Die Glasnavigation, Dialoge und Bereichswechsel haben kurze Übergänge; bei aktivierter Systemeinstellung für reduzierte Bewegung entfallen die Animationen. Scrollpositionen bleiben beim Wechsel zwischen Bereichen erhalten.
+
+**Einstellungen → Regler:** Für Schritte, Prompt-Stärke, Kreativität, Audiodauer und Tempo lassen sich bevorzugte Reglerbereiche pro Browser speichern oder zurücksetzen. Der exakte Wert bleibt direkt eingebbar; die Bildanzahl hat Plus/Minus-Tasten. Ein engerer Reglerbereich verändert keine bereits eingestellten Werte. Die zulässigen Grenzen des gewählten Modells gelten weiterhin.
+
+Das Einstellungsfenster behält beim Tabwechsel dieselbe Höhe; längere Inhalte scrollen innerhalb des gewählten Tabs.
 
 **Plugins:** ZIP-Pakete in `plugins/` ablegen und unter **Einstellungen → Plugins** einschalten. Das mitgelieferte `tts-dialogue.zip` ergänzt **Audio → Plugins → Dialogue Batch** für Pixel Crushers CSV / ChatMapper XML, Stimmen je Figur, Variablen, Wiederverwendung vorhandener Takes und ZIP-Export. Die Integration verwendet OpenGyms Modellwahl, Warteschlange und Styling. Neue Installationen aktivieren Plugins erst auf Wunsch. Aufbau und öffentliche Backend-/UI-Schnittstelle: [Plugin-Dokumentation](docs/plugins.md). Die bearbeitbaren Quellen liegen unter `plugins/src/`.
+
+Dialogue Batches lassen sich über den Papierkorb nach einmaliger Bestätigung löschen. Laufende oder wartende Batches müssen zuerst gestoppt werden. Gelöscht werden der Batch und seine ausschließlich dafür gespeicherten Importkopien und Exporte; die ursprüngliche CSV/XML-Datei und von anderen Batches verwendete Dateien bleiben erhalten.
 
 Coding-Projekte lassen sich über den Papierkorb in Liste oder Projektansicht entfernen, mobil auch mit Wischen nach links und einmaliger Bestätigung. OpenGym entfernt den Eintrag und seinen Coding-Verlauf. Der Projektordner und seine Dateien bleiben erhalten. Ein laufender Coding-Auftrag im betreffenden Projekt muss vorher gestoppt werden.
 
 **Music/Sound:** Stable Audio 3 Small SFX, Small Music und ACE-Step 1.5 Turbo. Beschreibung, Dauer und Seed; ACE-Step zusätzlich Songtext, Instrumentalmodus, Sprache, BPM und optionaler Musikplaner. Audioaufträge verwenden dieselbe Warteschlange und denselben geräteübergreifenden Abbruch wie Bilder. Die Modellwahl ist pro Auftrag möglich. Audio-Worker beenden sich nach jedem Auftrag.
 
-Die zentrale Modellkonfiguration liegt in `data/models.json`, Adapter und Schnittstellen unter `app/models/`. **Einstellungen** sitzt auf dem Desktop unten links, mobil oben im Zahnrad. Dort lassen sich lokale Modelle installieren, kompatible eigene Gewichte hinzufügen und Standards setzen. Jede App besitzt zusätzlich ihre eigene Auswahl installierter Modelle; die Auswahl ändert den Standard nicht. Wartende Aufträge behalten ihre Modellwahl. OpenGym unterstützt ausschließlich lokale Open-Weights-Modelle; der Hugging-Face-Token dient nur dem Download. Details: [Modelladapter](app/models/README.md), [Audio-Installation](inference/Audio/README.md). Medium ist derzeit nicht installiert.
+Die zentrale Modellkonfiguration liegt in `data/models.json`, Adapter und Schnittstellen unter `app/models/`. **Einstellungen** sitzt auf dem Desktop unten links, mobil oben im Menü. Dort lassen sich lokale Modelle installieren, kompatible eigene Gewichte hinzufügen und Standards setzen. Jede App besitzt zusätzlich ihre eigene Auswahl installierter Modelle; die Auswahl ändert den Standard nicht. Wartende Aufträge behalten ihre Modellwahl. OpenGym unterstützt ausschließlich lokale Open-Weights-Modelle; der Hugging-Face-Token dient nur dem Download. Details: [Modelladapter](app/models/README.md), [Audio-Installation](inference/Audio/README.md). Medium ist derzeit nicht installiert.
 
 - **Galerie:** gemeinsamer Feed oder Raster aus MOSS und Qwen Image. „Bearbeiten“ übernimmt ein Bild direkt in den Editor.
 - **Erstellen:** MOSS Text zu Bild mit Größe, Format, Schritten, Seed und weiteren Einstellungen.
@@ -43,9 +49,17 @@ Die zentrale Modellkonfiguration liegt in `data/models.json`, Adapter und Schnit
 
 **Galerie ordnen:** Über das Ordnen-Symbol oder längeres Drücken in den Wackelmodus wechseln. Ein Bild auf ein anderes oder auf eine Gruppe ziehen. Gruppen können umbenannt werden. Das Minus entfernt ein Bild nach Bestätigung; das Minus an einer Gruppe löst sie auf und zeigt ihre Bilder wieder einzeln an. Innerhalb einer Gruppe verschiebt ↗ ein Bild zurück in die Gesamtansicht. Gruppen und Zuordnungen liegen in SQLite und gelten auf allen Geräten.
 
+**Bildreihenfolge:** Im Ordnen-Modus ein Bild oder eine Gruppe an den Rand eines anderen Eintrags ziehen; die markierte Kante zeigt die Einfügeposition. Die Mitte gruppiert weiterhin Bilder. Alternativ die Pfeilbuttons unter jedem Eintrag verwenden, auch mobil oder per Tastatur. Die Reihenfolge wird in SQLite gespeichert und zwischen Geräten geteilt, getrennt für die Gesamtansicht und jede Gruppe. Neue Bilder erscheinen zuerst; die vorhandene manuelle Reihenfolge bleibt erhalten.
+
 **Audio in Spaces:** Music, Sound Effects und Sprache lassen sich ebenfalls gruppieren, umbenennen, aus Gruppen herausnehmen oder nach Bestätigung löschen. Zum Ziehen die Kopfzeile einer Aufnahme verwenden, mobil zuerst länger gedrückt halten oder **Ordnen** wählen. Gruppen bleiben innerhalb des jeweiligen Medientyps. Das Auflösen einer Gruppe behält alle Dateien. Gespeicherte Stimmen-Hörproben gehören zum Kontaktprofil und werden hier nicht als normale Aufnahmen gelöscht.
 
+**Thumbnails:** Nur ein Klick auf das Bildsymbol am ausgewählten Asset erstellt ein Thumbnail. Bilder erhalten eine verkleinerte WebP-Vorschau; bei Audio erzeugt das gewählte installierte lokale Bildmodell ein KI-Cover über die gemeinsame Warteschlange. Mehrfachklicks duplizieren laufende Aufträge nicht. Thumbnails liegen unter `outputs/thumbnails/`, ihre Zuordnung in SQLite. KI-Cover erscheinen zusätzlich als normale Bilder im Output des Bildmodells. Sprachausgaben übernehmen automatisch das vorhandene Profilbild ihres Sprechers; ein manuell erstelltes Cover hat Vorrang. Der Sprache-Tab lässt sich über Sprecherchips mit Profilbild und Namen filtern, auch innerhalb von Gruppen. Ohne passendes Profilbild bleibt das Sprachsymbol sichtbar; es wird kein Bild automatisch generiert.
+
 Auf dem Handy sitzt die Navigation unten, auf dem PC in der Seitenleiste. Der Ressourcenmonitor zeigt CPU, RAM, GPU und VRAM des gesamten PCs und aktualisiert sich alle zwei Sekunden.
+
+**Energie:** Unter **Einstellungen → Energie** den Stromtarif in €/kWh und optional eine geschätzte zusätzliche Leistungsaufnahme des übrigen PCs in Watt eintragen. OpenGym erfasst die von `nvidia-smi` gemeldete GPU-Leistungsaufnahme während eines Modellauftrags, einschließlich des Modellladens, und berechnet daraus Energie und Kosten. Die Erfassung läuft serverseitig auch ohne geöffneten Browser; Ergebnisse je Auftrag liegen lokal in `data/energy.sqlite3`.
+
+Die Energiewerte sind eine Schätzung aus Stichproben, keine Messung des gesamten PCs an der Steckdose. Gleichzeitig laufende GPU-Anwendungen fließen in die GPU-Werte ein. Der zusätzliche PC-Verbrauch ist ein eigener Schätzwert. Fehlende Messwerte und Lücken in der Erfassung werden ausgewiesen; sie gelten nicht als gemessener Nullverbrauch.
 
 **Stimme aufnehmen:** Über + ein Profil anlegen oder im Profil „Neue Referenz aufnehmen“ wählen. 3–30 Sekunden aufnehmen, anhören und „Aufnahme verwenden“ auswählen. Den tatsächlich gesprochenen Referenztext eintragen; „Vorlesetext einsetzen“ bietet einen Text zum Ablesen. Die Aufnahme kann direkt für Voice Cloning genutzt, als neues Profil gespeichert oder einem vorhandenen Klonprofil als neue Referenz zugewiesen werden. Alternativ lassen sich Audiodateien hochladen. Mikrofonaufnahme benötigt localhost oder die HTTPS-Tailscale-Adresse und die Mikrofonfreigabe im Browser. Safari-Aufnahmen in M4A/MP4 und WebM/Opus werden lokal zu WAV normalisiert.
 
@@ -82,6 +96,7 @@ Nach **60 Sekunden ohne laufenden oder wartenden Auftrag** beendet OpenGym die �
 | `app/web/` | HTML, CSS, JavaScript und lokale Icons |
 | `inference/` | Gebündelte Inferenz-Backends, private Laufzeiten, Downloads, Installer und Werkzeuge; unabhängig von installierten Gewichten |
 | `data/opengym.sqlite3` | Maßgebliche Chatdatenbank mit Gesprächen und Nachrichten; SQLite WAL |
+| `data/energy.sqlite3` | Lokale Energiebilanz je Modellauftrag mit Messabdeckung und Kostenschätzung |
 | `outputs/MOSS/`, `outputs/Qwen-Image/` | Bilder direkt als `.png` mit genau einer gleichnamigen `.meta` |
 | `outputs/Qwen/` | Chat-Exporte als lesbare `.md` und vollständige `.meta` |
 | `outputs/TTS/` | WAV-Dateien und gleichnamige `.meta`, einschließlich Hörproben |

@@ -1,6 +1,7 @@
 """One lightweight sampler for every browser, with no per-client GPU subprocesses."""
 import csv
 import io
+import math
 import os
 import subprocess
 import threading
@@ -10,9 +11,10 @@ import psutil
 
 
 class ResourceMonitor:
-    def __init__(self):
+    def __init__(self, energy=None):
         self.lock = threading.Lock()
         self.latest = {}
+        self.energy = energy
         threading.Thread(target=self._run, daemon=True, name="resource-monitor").start()
 
     def _run(self):
@@ -28,17 +30,29 @@ class ResourceMonitor:
                     row = next(csv.reader(io.StringIO(result.stdout)))
                     def number(value):
                         try:
-                            return float(value.strip())
+                            parsed = float(value.strip())
+                            return parsed if math.isfinite(parsed) else None
                         except ValueError:
                             return None
                     data["gpu"] = dict(zip(("name", "percent", "used_mb", "total_mb", "temperature", "power_w"),
                                            [row[0].strip(), *[number(v) for v in row[1:]]]))
             except (OSError, subprocess.TimeoutExpired, StopIteration, ValueError):
                 pass
+            data['sampled_at'] = time.time()
             with self.lock:
                 self.latest = data
+            if self.energy:
+                try:
+                    self.energy.sample((data['gpu'] or {}).get('power_w'), data['sampled_at'])
+                except Exception:
+                    # Telemetry must not terminate the common resource sampler.
+                    import logging
+                    logging.exception('Could not checkpoint inference energy')
             time.sleep(2)
 
     def snapshot(self):
         with self.lock:
-            return dict(self.latest)
+            data = dict(self.latest)
+        if self.energy:
+            data['energy'] = self.energy.resource_snapshot()
+        return data

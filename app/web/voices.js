@@ -48,7 +48,7 @@ function setVoiceScreen(screen) {
 }
 function renderContacts() {
   const query = $('#voice-search').value.trim().toLocaleLowerCase();
-  const items = V.items.filter(c => (c.name+' '+c.languages.join(' ')).toLocaleLowerCase().includes(query));
+  const items = V.items.filter(c => (c.name+' '+c.languages.join(' ')+' '+c.languages.map(l=>window.OpenGymI18n?.t(l)||l).join(' ')).toLocaleLowerCase().includes(query));
   $('#voice-contacts').innerHTML = items.map(c => {
     const ready = Object.keys(c.previews || {}).length;
     return `<article class="voice-row"><button class="voice-story" style="--preview-completion:${ready/c.languages.length*100}%" data-preview-contact="${esc(c.id)}" aria-label="Hörproben von ${esc(c.name)}">${contactAvatar(c)}<span class="voice-play-badge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 7 5-7 5Z"/></svg></span></button><button class="voice-row-title" data-voice-profile="${esc(c.id)}"><strong>${esc(c.name)}</strong><span>${esc(c.mode === 'clone' ? 'Geklonte Stimme' : c.native_language)} · ${c.languages.length} Sprachen${ready<c.languages.length ? ` · ${ready}/${c.languages.length} bereit` : ''}</span></button><button class="icon-button voice-profile-chevron" data-voice-profile="${esc(c.id)}" aria-label="Profil von ${esc(c.name)} ansehen">›</button></article>`;

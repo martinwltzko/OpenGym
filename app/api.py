@@ -63,9 +63,14 @@ def source_path(token):
 def router(studio):
     api = APIRouter(prefix="/opengym")
     from app.resources import ResourceMonitor
-    monitor = ResourceMonitor()
+    from app.energy import EnergyStore
+    energy = EnergyStore(ROOT.parents[1] / 'data' / 'energy.sqlite3')
+    studio.jobs.energy = energy
+    monitor = ResourceMonitor(energy)
     from app.gallery_groups import GalleryGroups
-    groups = GalleryGroups()
+    groups = GalleryGroups(ROOT.parents[1] / 'data' / 'opengym.sqlite3')
+    from app.thumbnails import ThumbnailService, ThumbnailStore
+    thumbnails = ThumbnailService(studio, ThumbnailStore(ROOT.parents[1] / 'data' / 'opengym.sqlite3', OUTPUTS))
     from app.voice_previews import VoicePreviews
     voice_previews = VoicePreviews(studio)
 
@@ -102,6 +107,14 @@ def router(studio):
     @api.get("/settings")
     def settings():
         return studio.settings.snapshot()
+
+    @api.get('/energy')
+    def energy_status():
+        return energy.snapshot()
+
+    @api.post('/energy/settings')
+    def energy_settings(data: dict = Body(...)):
+        return invoke(lambda: energy.update_settings(data))
 
     @api.post("/settings/plugins/toggle")
     def plugin_toggle(data: dict = Body(...)):
@@ -177,9 +190,8 @@ def router(studio):
             clip["meta_url"] = media_url(clip.pop("meta"))
         return {"clips": clips}
 
-    @api.get("/gallery")
-    def gallery(page: int = 1, model: str = "all", group: str | None = None):
-        from app.gallery import scan, PAGE_SIZE
+    def gallery_library(model="all", group=None):
+        from app.gallery import scan
         records = scan()
         if model in ("MOSS", "Qwen Image"):
             records = [record for record in records if record[1] == model]
@@ -212,18 +224,66 @@ def router(studio):
                     items.append({"id": "group:"+folder["id"], "type": "group", "group_id": folder["id"],
                         "name": folder["name"], "count": len(images), "created_at": max(folder["created_at"], max(r[2]/1e9 for r in images)),
                         "previews": [media_url(r[0]) for r in images[:4]]})
-        items.sort(key=lambda item:item["created_at"], reverse=True)
+        thumbnails.decorate(items)
+        items = groups.ordered(items, group)
+        return items, records, folders, active
+
+    @api.get("/gallery")
+    def gallery(page: int = 1, model: str = "all", group: str | None = None):
+        from app.gallery import PAGE_SIZE
+        items, records, folders, active = gallery_library(model, group)
         total = len(items)
         pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
         page = min(pages, max(1, page))
         return {"items": items[(page-1)*PAGE_SIZE:page*PAGE_SIZE], "page": page, "pages": pages, "total": total,
                 "total_images": len(records), "group": {"id": active["id"], "name":active["name"]} if active else None,
-                "revision": str([(str(p), stamp, size) for p, _, stamp, size in records])+str(folders)}
+                "revision": str([(str(p), stamp, size) for p, _, stamp, size in records])+str(folders)+str([(item["id"],item.get("thumbnail")) for item in items])}
+
+    @api.post('/thumbnails')
+    def create_thumbnail(data: dict = Body(...)):
+        return invoke(lambda: thumbnails.create(data.get('asset'), data.get('model')))
+
+    @api.get('/thumbnails/{token}')
+    def get_thumbnail(token: str, download: bool = False):
+        path, name = invoke(lambda: thumbnails.store.file(token))
+        return FileResponse(path, media_type='image/webp', filename=name if download else None,
+                            headers={'Cache-Control':'private, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'})
+
+    @api.post("/gallery/order")
+    def gallery_order(data: dict = Body(...)):
+        def move():
+            group = data.get("group")
+            if group is not None and not isinstance(group, str):
+                raise ValueError("Ungültige Bildreihenfolge.")
+            items, _, _, active = gallery_library(group=group)
+            if group and (not active or active["id"] != group):
+                raise ValueError("Diese Gruppe wurde bereits aufgelöst.")
+            target, position = data.get("target"), data.get("position", "before")
+            if "direction" in data:
+                direction = data["direction"]
+                if type(direction) is not int or direction not in (-1, 1):
+                    raise ValueError("Ungültige Bildreihenfolge.")
+                visible, _, _, _ = gallery_library(data.get("model", "all"), group)
+                ids = [item["id"] for item in visible]
+                if data.get("item") not in ids:
+                    raise ValueError("Das Bild oder die Gruppe ist nicht mehr verfügbar.")
+                index = ids.index(data["item"]) + direction
+                if not 0 <= index < len(ids):
+                    return {"moved": False}
+                target, position = ids[index], "before" if direction < 0 else "after"
+            groups.move(items, data.get("item"), target, position, group)
+            return {"moved": True}
+        return invoke(move)
 
     @api.get("/spaces")
-    def media_spaces(kind: str = "music", group: str | None = None):
+    def media_spaces(kind: str = "music", group: str | None = None, speaker: str | None = None):
         from app.spaces import snapshot
-        return invoke(lambda: snapshot(kind, group, studio.audio, groups, media_url))
+        def library():
+            from app.voice_contacts import contacts
+            speakers = contacts() if kind == 'speech' else []
+            return snapshot(kind, group, studio.audio, groups, media_url, thumbnails=thumbnails,
+                            contacts={contact['id']:contact for contact in speakers}, speaker=speaker)
+        return invoke(library)
 
     @api.post("/gallery/group")
     def gallery_group(data: dict = Body(...)):
@@ -247,6 +307,7 @@ def router(studio):
     @api.post("/gallery/delete")
     def gallery_delete(data: dict = Body(...)):
         invoke(lambda: groups.delete_image(data.get("image")))
+        invoke(lambda: thumbnails.store.remove(data.get('image')))
         return {"deleted": True}
 
     @api.get('/media/plugins/{identity}/{name}')

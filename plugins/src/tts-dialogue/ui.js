@@ -1,5 +1,6 @@
 (()=>{
   let panel,bridge,preview=null,importId=null,history=[],contacts=[],plan=null,revision='',timer=null,autoTimer=null,busy=false;
+  let deleteDialog,deleteTarget=null,deleting=false,currentBatchId=null,historyRequest=0;
   const $=selector=>panel.querySelector(selector);
   let esc;
   const html=`<div class="batch-top"><h2>Dialogue Batch</h2><label class="secondary batch-file-button">CSV / XML importieren<input id="batch-file" type="file" accept=".csv,.xml" hidden></label></div>
@@ -36,20 +37,50 @@
       const result=await bridge.api('plan',data);if(key!==JSON.stringify(request()))return;plan=result;
       $('#batch-plan').textContent=`${result.total} WAVs · ${result.to_generate} neu · ${result.reused} wiederverwendet · ${result.skipped} manuell`;
       $('#batch-generate').disabled=!result.total||!data.model;
-      if($('#batch-auto').checked&&result.total&&!result.skipped&&!panel.contains(document.activeElement)){
+      if($('#batch-auto').checked&&result.total&&!result.skipped&&!deleteDialog?.open&&!panel.contains(document.activeElement)){
         $('#batch-plan').textContent+=' · Start in 4 Sekunden';autoTimer=setTimeout(()=>submit(),4000);
       }
     }catch(e){plan=null;$('#batch-plan').textContent=e.message;$('#batch-generate').disabled=true;}
   }
   async function submit(){
-    if(busy||!plan?.total)return;busy=true;clearTimeout(autoTimer);$('#batch-generate').disabled=true;
+    if(busy||deleting||deleteDialog?.open||!plan?.total)return;busy=true;clearTimeout(autoTimer);$('#batch-generate').disabled=true;
     try{await bridge.api('generate',request());$('#batch-auto').checked=false;bridge.toast('Batch eingereiht. Fortschritt in der Warteschlange.');await loadHistory();}
     finally{busy=false;await checkPlan()}
   }
+  function deleteBlocked(row){return typeof row.can_delete==='boolean'?!row.can_delete:['queued','running','cancelling'].includes(row.status);}
+  function syncDeleteDialog(){
+    if(!deleteDialog?.open||!deleteTarget)return;
+    const row=history.find(item=>item.id===deleteTarget),blocked=!row||deleteBlocked(row);
+    deleteDialog.querySelector('[data-batch-delete-confirm]').disabled=deleting||blocked;
+    deleteDialog.querySelector('[data-batch-delete-warning]').hidden=!blocked;
+  }
   async function loadHistory(){
-    const data=await bridge.api('history');history=data.items;const signature=JSON.stringify(history);if(signature===revision)return;revision=signature;
-    $('#batch-history').innerHTML=history.length?history.map(row=>`<div class="batch-history-row"><div><strong>${esc(row.source_name)}</strong><small>${new Date(row.created_at*1000).toLocaleString('de-DE')} · ${esc({queued:'Wartet',running:'Läuft',completed:'Fertig',cancelled:'Abgebrochen',failed:'Fehlgeschlagen'}[row.status]||row.status)} · ${row.results.length}/${row.total} WAVs</small>${row.error?`<p class="form-hint">${esc(row.error)}</p>`:''}</div><button type="button" class="icon-button" data-batch-edit="${row.id}" aria-label="Batch-Konfiguration öffnen">${bridge.icon('edit')}</button>${row.results.length?`<a class="icon-button" href="${bridge.download(row.id)}" download aria-label="Batch als ZIP herunterladen">${bridge.icon('download')}</a>`:''}</div>`).join(''):'<div class="empty"><p>Noch keine Batches.</p></div>';
+    const requestId=++historyRequest,data=await bridge.api('history');if(requestId!==historyRequest)return;
+    history=data.items;syncDeleteDialog();const signature=JSON.stringify(history);if(signature===revision)return;revision=signature;
+    $('#batch-history').innerHTML=history.length?history.map(row=>`<div class="batch-history-row"><div class="batch-history-copy"><strong>${esc(row.source_name)}</strong><small>${new Date(row.created_at*1000).toLocaleString(window.OpenGymI18n?.locale||'de-DE')} · ${esc({queued:'Wartet',running:'Läuft',completed:'Fertig',cancelled:'Abgebrochen',failed:'Fehlgeschlagen'}[row.status]||row.status)} · ${row.results.length}/${row.total} WAVs</small>${row.error?`<p class="form-hint">${esc(row.error)}</p>`:''}</div><div class="batch-history-actions" role="group" aria-label="Batch-Aktionen"><button type="button" class="icon-button" data-batch-edit="${esc(row.id)}" aria-label="Batch-Konfiguration öffnen">${bridge.icon('edit')}</button>${row.results.length?`<a class="icon-button" href="${bridge.download(row.id)}" download aria-label="Batch als ZIP herunterladen">${bridge.icon('download')}</a>`:''}<button type="button" class="icon-button batch-delete" data-batch-delete="${esc(row.id)}" aria-label="Batch löschen" title="${deleteBlocked(row)?'Zuerst den Batch in der Warteschlange stoppen.':'Batch löschen'}" ${deleteBlocked(row)?'disabled':''}>${bridge.icon('trash')}</button></div></div>`).join(''):'<div class="empty"><p>Noch keine Batches.</p></div>';
     const previous=$('#batch-previous').value;$('#batch-previous').innerHTML='<option value="">Auswählen …</option>'+history.map(row=>`<option value="${row.id}">${esc(row.source_name)} · ${new Date(row.created_at*1000).toLocaleDateString('de-DE')}</option>`).join('');$('#batch-previous').value=previous;
+  }
+  function confirmDelete(identity){
+    const row=history.find(item=>item.id===identity);if(!row||deleteBlocked(row)||deleting)return;
+    clearTimeout(autoTimer);deleteTarget=identity;
+    deleteDialog.querySelector('[data-batch-delete-name]').textContent=row.source_name;
+    deleteDialog.querySelector('[data-batch-delete-error]').textContent='';
+    deleteDialog.showModal();syncDeleteDialog();
+  }
+  async function deleteBatch(){
+    if(!deleteTarget||deleting)return;
+    const row=history.find(item=>item.id===deleteTarget);if(!row||deleteBlocked(row)){syncDeleteDialog();return;}
+    const identity=deleteTarget;deleting=true;syncDeleteDialog();
+    deleteDialog.querySelector('[data-batch-delete-cancel]').disabled=true;
+    try{
+      const result=await bridge.api('delete',{id:identity});
+      if(currentBatchId===identity||(result.import_deleted&&result.import===importId)){
+        clearTimeout(timer);clearTimeout(autoTimer);currentBatchId=null;importId=null;preview=null;plan=null;
+        $('#batch-auto').checked=false;$('#batch-file').value='';$('#batch-form').hidden=true;
+      }
+      deleteDialog.close();revision='';await loadHistory();bridge.toast('Batch gelöscht.');
+    }catch(error){deleteDialog.querySelector('[data-batch-delete-error]').textContent=error.message;}
+    finally{deleting=false;deleteDialog.querySelector('[data-batch-delete-cancel]').disabled=false;syncDeleteDialog();}
   }
   function showPreview(value,settings={},replacements={}){
     preview=value;$('#batch-form').hidden=false;$('#batch-source-name').textContent=value.source_name;$('#batch-source-counts').textContent=`${value.actors.length} Figuren · ${value.summary.entries} Einträge`;
@@ -66,13 +97,21 @@
   window.OpenGymPlugins.register('tts-dialogue',{title:'Batch',html,
     mount(root,api){
       panel=root;bridge=api;esc=api.escape;
-      $('#batch-file').onchange=()=>bridge.action(async()=>{const file=$('#batch-file').files[0];if(!file)return;await loadInputs();const form=new FormData();form.append('file',file);const result=await bridge.upload(form);importId=result.import;showPreview(result.preview);});
+      deleteDialog=document.createElement('dialog');deleteDialog.id='batch-delete-dialog';deleteDialog.className='sheet confirm-dialog';
+      deleteDialog.setAttribute('aria-labelledby','batch-delete-title');deleteDialog.setAttribute('aria-describedby','batch-delete-description');
+      deleteDialog.innerHTML='<h2 id="batch-delete-title">Batch löschen?</h2><p class="batch-delete-name" data-batch-delete-name translate="no"></p><p id="batch-delete-description">Der Batch, seine gespeicherte Importkopie und Exporte werden gelöscht. Dateien, die andere Batches verwenden, bleiben erhalten. Die ursprüngliche CSV/XML-Datei bleibt unverändert.</p><p class="form-hint" data-batch-delete-warning hidden>Zuerst den Batch in der Warteschlange stoppen.</p><p class="error-text" data-batch-delete-error role="alert"></p><div class="confirm-actions"><button type="button" class="secondary" data-batch-delete-cancel autofocus>Abbrechen</button><button type="button" class="danger" data-batch-delete-confirm>Löschen</button></div>';
+      document.body.append(deleteDialog);
+      deleteDialog.querySelector('[data-batch-delete-cancel]').onclick=()=>deleteDialog.close();
+      deleteDialog.querySelector('[data-batch-delete-confirm]').onclick=deleteBatch;
+      deleteDialog.addEventListener('cancel',event=>{if(deleting)event.preventDefault();});
+      deleteDialog.addEventListener('close',()=>{deleteTarget=null;});
+      $('#batch-file').onchange=()=>bridge.action(async()=>{const file=$('#batch-file').files[0];if(!file)return;await loadInputs();const form=new FormData();form.append('file',file);const result=await bridge.upload(form);currentBatchId=null;importId=result.import;showPreview(result.preview);});
       $('#batch-form').onsubmit=e=>{e.preventDefault();bridge.action(submit)};
       $('#batch-form').oninput=schedulePlan;$('#batch-form').onchange=schedulePlan;
       $('#batch-form').addEventListener('focusin',()=>clearTimeout(autoTimer));$('#batch-form').addEventListener('focusout',()=>{if($('#batch-auto').checked)schedulePlan()});
       $('#batch-model').onchange=()=>{sessionStorage.setItem('opengym.model.tts-dialogue',$('#batch-model').value);schedulePlan()};
       $('#batch-refresh').onclick=()=>bridge.action(loadHistory);
-      $('#batch-history').onclick=e=>{const button=e.target.closest('[data-batch-edit]');if(button)bridge.action(async()=>{await loadInputs();const {batch,preview:value}=await bridge.api('setup',{id:button.dataset.batchEdit});importId=batch.import;$('#batch-language').value=batch.language;$('#batch-model').value=batch.provider;$('#batch-auto').checked=false;showPreview(value,batch.actors,batch.replacements);$('#batch-form').scrollIntoView({behavior:'smooth',block:'start'});})};
+      $('#batch-history').onclick=e=>{const remove=e.target.closest('[data-batch-delete]');if(remove){confirmDelete(remove.dataset.batchDelete);return;}const button=e.target.closest('[data-batch-edit]');if(button)bridge.action(async()=>{await loadInputs();const {batch,preview:value}=await bridge.api('setup',{id:button.dataset.batchEdit});currentBatchId=batch.id;importId=batch.import;$('#batch-language').value=batch.language;$('#batch-model').value=batch.provider;$('#batch-auto').checked=false;showPreview(value,batch.actors,batch.replacements);$('#batch-form').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth',block:'start'});})};
       $('#batch-previous').onchange=()=>bridge.action(async()=>{if(!$('#batch-previous').value)return;const {batch,preview:old}=await bridge.api('setup',{id:$('#batch-previous').value});const settings={};for(const actor of preview.actors){const other=old.actors.find(a=>a.name.toLowerCase()===actor.name.toLowerCase());if(other)settings[actor.id]=batch.actors[other.id];}actorRows(settings);variableRows(batch.replacements);$('#batch-language').value=batch.language;schedulePlan()});
       setInterval(()=>{if(!panel.hidden)bridge.action(loadHistory)},5000);
     },onOpen(){bridge.action(loadInputs)}

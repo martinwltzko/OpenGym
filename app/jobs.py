@@ -57,6 +57,7 @@ class StudioJobs:
         self.thread = None
         self.waiting = []
         self.queued_cancellations = {}
+        self.energy = None
         self.state = {"id": None, "active": False, "phase": "idle", "model": None,
                       "description": "Ready when you are.", "progress": 0, "started_at": None,
                       "finished_at": None, "seed": None, "prompt": "", "results": {}, "preview": None,
@@ -110,11 +111,20 @@ class StudioJobs:
                               seed=int(seed), progress=0, description=f"Starting {model}…",
                               started_at=time.time(), finished_at=None, preview=None, items=copy.deepcopy(items or []))
             self._save()
+            self._energy_event('start_job', self.state)
             context = JobContext(self, job_id, self.cancelled)
             self.thread = threading.Thread(target=self._run, args=(context, work, cleanup), daemon=True,
                                            name=f"studio-{model}-{job_id[:8]}")
             self.thread.start()
             return self.snapshot()
+
+    def _energy_event(self, method, *args):
+        if self.energy is not None:
+            try:
+                getattr(self.energy, method)(*args)
+            except Exception:
+                # Accounting failures must never fail or block model jobs.
+                logging.exception('Could not record inference energy lifecycle')
 
     def enable_idle_release(self, action, timeout=60, interval=1):
         def watch():
@@ -191,6 +201,7 @@ class StudioJobs:
                     self.state.update(active=False, phase=phase, description=description,
                                       finished_at=time.time(), progress=1)
                     self._save()
+                    self._energy_event('finish_job', context.job_id, phase)
                     self._advance()
                     return
             phase, description = "cancelled", "Request stopped. Ready for another request."
@@ -207,6 +218,7 @@ class StudioJobs:
                 if item.get('status') in ('queued','running'):item['status']='cancelled' if phase=='cancelled' else 'failed'
             self.state.update(active=cleanup_failed, phase=phase, description=description, finished_at=time.time())
             self._save()
+            self._energy_event('finish_job', context.job_id, phase)
             self._advance()
 
     def cancel(self, expected_id=None):

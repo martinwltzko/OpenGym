@@ -1,0 +1,6 @@
+.settings-language-section{padding-bottom:20px;margin-bottom:24px;border-bottom:1px solid var(--line)}
+.settings-language-label{display:block;font-size:13px;font-weight:600;margin-bottom:10px}
+.settings-language-section select{max-width:300px}
+:is(.nav-link,.nav-section-label,.section-tab,.settings-tabs button,.primary,.secondary){overflow-wrap:normal}
+html[lang=en] .settings-tabs button{padding-inline:12px}
+@media(max-width:640px){.settings-language-section select{max-width:none}html[lang=en] .settings-tabs button{padding-inline:11px}}

@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import stat
 import threading
 import time
 import uuid
@@ -85,6 +86,71 @@ class Batch:
             except (OSError,ValueError):continue
         return sorted(result,key=lambda row:row['created_at'],reverse=True)
 
+    def _busy(self, record):
+        state=self.context.jobs.state
+        live=([state] if state.get('active') else [])+state.get('queue',[])
+        if record.get('job_id'):
+            return any(job.get('id')==record['job_id'] for job in live)
+        # Older records predate the explicit job reference. Match conservatively.
+        return any(job.get('model')=='TTS Batch' and job.get('prompt')==record.get('source_name') for job in live)
+
+    def _safe_file(self, path, base):
+        """Validate every existing component, including Windows junctions, before deletion."""
+        root=self.context.root.absolute();base=Path(base).absolute();path=Path(path).absolute()
+        if not base.is_relative_to(root) or not path.is_relative_to(base) or path==base:
+            raise ValueError('Ungültiger Batch-Dateipfad.')
+        for part in [root,*[root.joinpath(*path.relative_to(root).parts[:i]) for i in range(1,len(path.relative_to(root).parts)+1)]]:
+            try:info=part.lstat()
+            except FileNotFoundError:continue
+            if stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',0x400):
+                raise ValueError('Verknüpfte Batch-Dateipfade können nicht gelöscht werden.')
+        if not path.resolve().is_relative_to(base.resolve()) or (path.exists() and not path.is_file()):
+            raise ValueError('Ungültiger Batch-Dateipfad.')
+        return path
+
+    @staticmethod
+    def _audio_name(name):
+        if not isinstance(name,str) or any(c in name for c in '/\\:') or Path(name).name!=name or Path(name).suffix.lower()!='.wav':
+            raise ValueError('Ungültige Batch-Audiodatei.')
+        return name
+
+    def delete(self, identity):
+        with self.context.jobs.lock,self.lock:
+            record_path=self._safe_file(self._path('history',identity),self.data/'history')
+            if not record_path.is_file():raise ValueError('Batch wurde bereits gelöscht.')
+            record=json.loads(record_path.read_text(encoding='utf-8'))
+            if record.get('id')!=identity:raise ValueError('Ungültige Batch-ID.')
+            if self._busy(record):raise ValueError('Laufenden oder wartenden Batch zuerst abbrechen.')
+            others=[row for row in self.history() if row.get('id')!=identity]
+            shared={self._audio_name(row['file']) for batch in others for row in batch.get('results',[])}
+            shared.update(self._audio_name(name) for batch in others for name in batch.get('reused_files',[]))
+            names={self._audio_name(row['file']) for row in record.get('results',[])}
+            names.update(self._audio_name(name) for name in record.get('reused_files',[]))
+            # Include a clip written just before an interrupted worker saved its record.
+            for metadata in self.context.outputs.glob('*.meta'):
+                self._safe_file(metadata,self.context.outputs)
+                try:info=json.loads(metadata.read_text(encoding='utf-8'))
+                except (OSError,ValueError):continue
+                if info.get('batch_id')==identity:names.add(self._audio_name(metadata.with_suffix('.wav').name))
+            targets=[]
+            for name in names-shared:
+                audio=self.context.outputs/name
+                targets.extend([(audio,self.context.outputs),(audio.with_suffix('.meta'),self.context.outputs)])
+            targets.extend((self.context.outputs/name,self.context.outputs) for name in ('batch-'+identity+'.zip','batch-'+identity+'.zip.part'))
+            import_id=record.get('import');self._path('imports',import_id)
+            import_deleted=not any(row.get('import')==import_id for row in others)
+            if import_deleted:
+                targets.extend((self._path('imports',import_id,extension),self.data/'imports') for extension in ('.json','.csv','.xml','.tmp'))
+            targets.append((record_path,self.data/'history'))
+            # Complete validation before touching any file, then revalidate each unlink.
+            for path,base in targets:self._safe_file(path,base)
+            deleted=0
+            for path,base in targets:
+                safe=self._safe_file(path,base)
+                if safe.is_file():safe.unlink();deleted+=1
+            return {'deleted':identity,'import':import_id,'import_deleted':import_deleted,
+                    'deleted_files':deleted,'retained_files':len(names&shared)}
+
     def prepare(self,data):
         preview=json.loads(self._path('imports',data.get('import')).read_text(encoding='utf-8'))
         language=data.get('language','German')
@@ -134,7 +200,13 @@ class Batch:
         return preview,settings,replacements,references,plan,provider
 
     def call(self, action, data):
-        if action=='history':return {'items':self.history()}
+        # Admission and deletion share one lock order; queued reuse references cannot race deletion.
+        with self.context.jobs.lock,self.lock:
+            return self._call(action,data)
+
+    def _call(self, action, data):
+        if action=='history':return {'items':[dict(row,can_delete=not self._busy(row)) for row in self.history()]}
+        if action=='delete':return self.delete(data.get('id'))
         if action=='setup':
             batch=json.loads(self._path('history',data.get('id')).read_text(encoding='utf-8'))
             preview=json.loads(self._path('imports',batch['import']).read_text(encoding='utf-8'))
@@ -156,16 +228,18 @@ class Batch:
                 'url':self.media_url(line['reuse']['file']) if 'reuse' in line else None})
         record={'id':identity,'import':data['import'],'source_name':preview['source_name'],'created_at':time.time(),
             'status':'queued','provider':provider,'language':data.get('language','German'),'actors':settings,
-            'replacements':replacements,'skipped_lines':plan['skipped'],'results':[],**summary}
+            'replacements':replacements,'skipped_lines':plan['skipped'],'results':[],
+            'reused_files':[line['reuse']['file'] for line in plan['selected'] if 'reuse' in line],**summary}
         path=self._path('history',identity);self.save(path,record)
 
         def work(context):
-            record['status']='running';self.save(path,record)
-            self.context.prepare(engine)
+            with self.lock:
+                record['status']='running';record['job_id']=context.job_id;self.save(path,record)
             def publish():
                 files=[str(self.context.outputs/row['file']) for row in record['results']]
                 context.publish('TTS Batch',[],files,f"{len(record['results'])}/{plan['total']} Zeilen",0)
             try:
+                self.context.prepare(engine)
                 todo=[]
                 for line in plan['selected']:
                     context.check()
@@ -197,10 +271,20 @@ class Batch:
                 record['status']='cancelled' if isinstance(error,JobCancelled) else 'failed'
                 record['error']=str(error);self.save(path,record);raise
         def cancel_queued():
-            record['status']='cancelled';self.save(path,record)
-        return self.context.jobs.submit('TTS Batch',preview['source_name'],0,work,engine.unload,kind='audio',items=queue_items,on_cancel=cancel_queued)
+            with self.lock:
+                record['status']='cancelled';self.save(path,record)
+        try:
+            result=self.context.jobs.submit('TTS Batch',preview['source_name'],0,work,engine.unload,kind='audio',items=queue_items,on_cancel=cancel_queued)
+            record['job_id']=result.get('submission',{}).get('id') or result['id'];self.save(path,record)
+            return result
+        except Exception as error:
+            record['status']='failed';record['error']=str(error);self.save(path,record);raise
 
     def download(self, token):
+        with self.lock:
+            return self._download(token)
+
+    def _download(self, token):
         record=json.loads(self._path('history',token).read_text(encoding='utf-8'))
         output=self.context.outputs/('batch-'+token+'.zip');output.parent.mkdir(parents=True,exist_ok=True)
         with self.lock,zipfile.ZipFile(output.with_suffix('.zip.part'),'w',zipfile.ZIP_DEFLATED) as archive:
