@@ -1,0 +1,8 @@
+{
+  "context_size": 16384,
+  "gpu_layers": "auto",
+  "threads": 8,
+  "batch_size": 256,
+  "micro_batch_size": 128,
+  "port": 8190
+}

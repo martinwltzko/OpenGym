@@ -1,0 +1,19 @@
+{
+  "defaults": {
+    "text_to_image": "moss-sft",
+    "image_edit": "qwen-image",
+    "chat": "qwen-chat",
+    "speech": "qwen-tts",
+    "sound_effects": "stable-small-sfx",
+    "music": "ace-step"
+  },
+  "providers": {
+    "moss-sft": {"label": "MOSS SFT", "adapter": "app.models.adapters:moss", "capabilities": ["text_to_image"], "settings": {"weights": "MOSS/models/MOSS-Image-SFT"}},
+    "qwen-image": {"label": "Qwen Image", "adapter": "app.models.adapters:qwen_image", "capabilities": ["image_edit"], "settings": {}},
+    "qwen-chat": {"label": "Qwen3.8 · uncensored", "adapter": "app.models.adapters:llama_cpp", "capabilities": ["chat"], "settings": {}},
+    "qwen-tts": {"label": "Qwen3 TTS", "adapter": "app.models.adapters:qwen_tts", "capabilities": ["speech"], "settings": {}},
+    "stable-small-sfx": {"label": "Stable Audio · Small SFX", "adapter": "app.models.adapters:audio", "capabilities": ["sound_effects"], "settings": {"family": "stable_audio", "package": "Audio/Stable-Audio", "weights": "Audio/Stable-Audio/models/small-sfx", "output": "Stable-Audio", "max_duration": 120, "steps": 8}},
+    "stable-small-music": {"label": "Stable Audio · Small Music", "adapter": "app.models.adapters:audio", "capabilities": ["music"], "settings": {"family": "stable_audio", "package": "Audio/Stable-Audio", "weights": "Audio/Stable-Audio/models/small-music", "output": "Stable-Audio", "max_duration": 120, "steps": 8}},
+    "ace-step": {"label": "ACE-Step 1.5 · Turbo", "adapter": "app.models.adapters:audio", "capabilities": ["music"], "settings": {"family": "ace_step", "package": "Audio/ACE-Step", "weights": "Audio/ACE-Step/models", "diffusion_model": "acestep-v15-turbo", "language_model": "acestep-5Hz-lm-1.7B", "output": "ACE-Step", "max_duration": 180, "steps": 8}}
+  }
+}

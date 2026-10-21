@@ -1,0 +1,104 @@
+# OpenGym
+
+## Auf einem neuen PC starten
+
+1. Dieses Git-Repository klonen oder `OpenGym-source.zip` in einen eigenen Ordner entpacken.
+2. **Setup OpenGym.bat** öffnen. Das richtet privates Python, Pakete und den Tray-Starter ein. Downloads laufen nacheinander mit höchstens **8 MB/s**. Nach einer Unterbrechung denselben Starter erneut ausführen.
+3. Unter **Einstellungen → Modelle** das gewünschte Modell mit **Installieren** laden. Gewichte sind im Repository nicht enthalten. Für Stable Audio unter **Zugänge** einen eigenen Hugging-Face-Read-Token hinterlegen und die verlinkte Modellfreigabe selbst akzeptieren.
+4. Danach genügt **OpenGym.exe** oder **Start OpenGym.bat**. Optional unter **Einstellungen → Verbindung** Tailscale einschalten und den QR-Code fürs Handy anzeigen.
+
+Voraussetzungen: Windows 10/11 x64, aktueller NVIDIA-Treiber, ausreichend freier Speicher. Diese Installation wurde auf RTX 3060 mit 12 GB VRAM und 48 GB RAM geprüft. Andere Geräte benötigen passende Modellgrößen. Der Installer setzt kein globales Python oder CUDA-Toolkit auf. Tailscale ist optional und auf neuen Installationen zunächst ausgeschaltet; die Anmeldung erfolgt in der offiziellen Tailscale-App. Das Handy muss mit demselben Tailnet verbunden sein.
+
+Das Repository enthält Anwendung, Adapter, Installer und Standardkonfiguration. Gewichte, Laufzeitumgebungen, Tokens, Chats, Stimmenprofile, Ausgaben und Projektdateien werden durch `.gitignore` ausgeschlossen. Tokens sind auf dem jeweiligen PC mit Windows DPAPI verschlüsselt und werden nicht mitgeschickt. `Setup.ps1 -CheckOnly` prüft die Voraussetzungen ohne Downloads, `Setup.ps1 -NoStart` installiert ohne Serverstart.
+
+**OpenGym.exe** startet das Studio ohne Konsolenfenster im Hintergrund und zeigt das OpenGym-Symbol im Windows-Infobereich (gegebenenfalls unter dem Pfeil für ausgeblendete Symbole). Ein Linksklick öffnet die Web-App im Standardbrowser. Rechtsklick → **Beenden** stoppt Studio, Warteschlange und Modellprozesse. Ein zweiter EXE-Start öffnet die vorhandene Instanz. Tailscale wird beim Start automatisch für den bestehenden Handy-Zugang aktiviert; beim Beenden bleiben Tailscale und andere Anwendungen verbunden.
+
+Die EXE bleibt neben `run.py` im OpenWeights-Ordner und verwendet dessen private Laufzeitumgebungen. Es sind keine Installation und keine Administratorrechte nötig. **Start OpenGym.bat** verwendet denselben Tray-Starter und öffnet zusätzlich direkt den Browser. **Stop OpenGym.bat** beendet auch den Tray-Starter. Quellcode: `app/desktop/`; neu bauen mit `build-desktop.ps1` und dem vorhandenen Windows-.NET-Framework-Compiler. Desktop-Logs liegen unter `data/logs/`.
+
+- PC: http://127.0.0.1:7861/
+- Handy-Adresse und QR-Code: **Einstellungen → Verbindung**
+
+Der PC muss eingeschaltet und das Handy mit Tailscale verbunden bleiben. Falls Tailscale eine Anmeldung braucht, bleibt OpenGym lokal erreichbar. Danach den Starter erneut öffnen.
+
+## Oberfläche
+
+Die Navigation gruppiert **Image** (Erstellen, Bearbeiten), **Chat** (Chats, Coding) und **Audio** (Voice, Music, Sound). Auf dem Handy stehen unten vier Hauptbereiche; die Unterbereiche erscheinen direkt darüber als schwebende Glas-Pille. **Spaces** bündelt die Ausgaben in den Tabs Bilder, Music, Sound Effects und Sprache.
+
+**Plugins:** ZIP-Pakete in `plugins/` ablegen und unter **Einstellungen → Plugins** einschalten. Das mitgelieferte `tts-dialogue.zip` ergänzt **Audio → Plugins → Dialogue Batch** für Pixel Crushers CSV / ChatMapper XML, Stimmen je Figur, Variablen, Wiederverwendung vorhandener Takes und ZIP-Export. Die Integration verwendet OpenGyms Modellwahl, Warteschlange und Styling. Neue Installationen aktivieren Plugins erst auf Wunsch. Aufbau und öffentliche Backend-/UI-Schnittstelle: [Plugin-Dokumentation](docs/plugins.md). Die bearbeitbaren Quellen liegen unter `plugin_sources/`.
+
+Coding-Projekte lassen sich über den Papierkorb in Liste oder Projektansicht entfernen, mobil auch mit Wischen nach links und einmaliger Bestätigung. OpenGym entfernt den Eintrag und seinen Coding-Verlauf. Der Projektordner und seine Dateien bleiben erhalten. Ein laufender Coding-Auftrag im betreffenden Projekt muss vorher gestoppt werden.
+
+**Music/Sound:** Stable Audio 3 Small SFX, Small Music und ACE-Step 1.5 Turbo. Beschreibung, Dauer und Seed; ACE-Step zusätzlich Songtext, Instrumentalmodus, Sprache, BPM und optionaler Musikplaner. Audioaufträge verwenden dieselbe Warteschlange und denselben geräteübergreifenden Abbruch wie Bilder. Die Modellwahl ist pro Auftrag möglich. Audio-Worker beenden sich nach jedem Auftrag.
+
+Die zentrale Modellkonfiguration liegt in `data/models.json`, Adapter und Schnittstellen unter `app/models/`. **Einstellungen** sitzt auf dem Desktop unten links, mobil oben im Zahnrad. Dort lassen sich lokale Modelle installieren, kompatible eigene Gewichte hinzufügen und Standards setzen. Jede App besitzt zusätzlich ihre eigene Auswahl installierter Modelle; die Auswahl ändert den Standard nicht. Wartende Aufträge behalten ihre Modellwahl. OpenGym unterstützt ausschließlich lokale Open-Weights-Modelle; der Hugging-Face-Token dient nur dem Download. Details: [Modelladapter](app/models/README.md), [Audio-Installation](Audio/README.md). Medium ist derzeit nicht installiert.
+
+- **Galerie:** gemeinsamer Feed oder Raster aus MOSS und Qwen Image. „Bearbeiten“ übernimmt ein Bild direkt in den Editor.
+- **Erstellen:** MOSS Text zu Bild mit Größe, Format, Schritten, Seed und weiteren Einstellungen.
+- **Bearbeiten:** Qwen Image mit Hauptbild und bis zu neun Referenzen; auch iPhone HEIC/HEIF, JPEG, PNG, WebP und AVIF.
+- **DMs:** Gesprächsliste und Einzelchat als getrennte Ansichten. Gespeicherte Chats lassen sich während einer Generierung öffnen. Die Auswahl ist pro Browser unabhängig. „Temporär“ hält den Verlauf ausschließlich im Arbeitsspeicher bis zum Beenden von OpenGym. Keine Datenbankeinträge, Exporte oder gespeicherten Prompttexte. Löschen über das Papierkorbsymbol oder mobil durch Wischen nach links und einmaliges Bestätigen; eine laufende Antwort im gelöschten Chat wird gestoppt.
+- **Stimme:** kompakte Kontaktliste mit Profilbildern und Play-Ring. Ein Klick aufs Bild öffnet die Hörproben mit Sprachauswahl; ein Klick auf den Namen öffnet das Profil mit schreibgeschützter Modellkonfiguration und Sprachliste. Für die neun Standardstimmen und das Demo-Klonprofil sind jeweils zehn Sprach-Hörproben gespeichert. Neue oder geänderte Klonprofile erhalten ihre eigenen Hörproben; bestehende Dateien werden wiederverwendet. Namen und Profilbilder lassen sich bearbeiten. „Profilbild erstellen“ generiert mit Qwen Image direkt ein neues Porträt; eine eigene Bildbeschreibung ist optional.
+- **Coding:** Projektliste und Projektverlauf mit OpenCode 1.19.3. Über + → **Ordner durchsuchen** einen bestehenden Projektordner auf dem PC auswählen, auch vom Handy aus. Der Ordnerbrowser bietet Laufwerke, Schnellzugriffe, Unterordner, Filter und die Navigation zurück zu übergeordneten Ordnern. „Diesen Ordner verwenden“ übernimmt den Pfad ins Projektformular. Alternativ einen Pfad eintragen oder leer lassen, um einen neuen Ordner unter `workspaces/` anzulegen. OpenCode verwendet das vorhandene Qwen lokal, führt Dateiaktionen aus und speichert seine Sitzungen lokal. Dateien lassen sich ansehen und herunterladen. Der Modellplatz, Abbruch und Ressourcenmonitor werden mit den anderen Funktionen geteilt. Netzwerkwerkzeuge, automatische Downloads, Plugins und Sprachserver sind deaktiviert; fehlende Abhängigkeiten werden gemeldet. Shellwerkzeuge können lokale Projektbefehle ausführen.
+
+**Galerie ordnen:** Über das Ordnen-Symbol oder längeres Drücken in den Wackelmodus wechseln. Ein Bild auf ein anderes oder auf eine Gruppe ziehen. Gruppen können umbenannt werden. Das Minus entfernt ein Bild nach Bestätigung; das Minus an einer Gruppe löst sie auf und zeigt ihre Bilder wieder einzeln an. Innerhalb einer Gruppe verschiebt ↗ ein Bild zurück in die Gesamtansicht. Gruppen und Zuordnungen liegen in SQLite und gelten auf allen Geräten.
+
+**Audio in Spaces:** Music, Sound Effects und Sprache lassen sich ebenfalls gruppieren, umbenennen, aus Gruppen herausnehmen oder nach Bestätigung löschen. Zum Ziehen die Kopfzeile einer Aufnahme verwenden, mobil zuerst länger gedrückt halten oder **Ordnen** wählen. Gruppen bleiben innerhalb des jeweiligen Medientyps. Das Auflösen einer Gruppe behält alle Dateien. Gespeicherte Stimmen-Hörproben gehören zum Kontaktprofil und werden hier nicht als normale Aufnahmen gelöscht.
+
+Auf dem Handy sitzt die Navigation unten, auf dem PC in der Seitenleiste. Der Ressourcenmonitor zeigt CPU, RAM, GPU und VRAM des gesamten PCs und aktualisiert sich alle zwei Sekunden.
+
+**Stimme aufnehmen:** Über + ein Profil anlegen oder im Profil „Neue Referenz aufnehmen“ wählen. 3–30 Sekunden aufnehmen, anhören und „Aufnahme verwenden“ auswählen. Den tatsächlich gesprochenen Referenztext eintragen; „Vorlesetext einsetzen“ bietet einen Text zum Ablesen. Die Aufnahme kann direkt für Voice Cloning genutzt, als neues Profil gespeichert oder einem vorhandenen Klonprofil als neue Referenz zugewiesen werden. Alternativ lassen sich Audiodateien hochladen. Mikrofonaufnahme benötigt localhost oder die HTTPS-Tailscale-Adresse und die Mikrofonfreigabe im Browser. Safari-Aufnahmen in M4A/MP4 und WebM/Opus werden lokal zu WAV normalisiert.
+
+**iPhone-Startsymbol:** In Safari die HTTPS-Tailscale-Adresse öffnen und über „Teilen“ → „Zum Home-Bildschirm“ hinzufügen. OpenGym bringt ein eigenes Logo, ein Apple-Touch-Icon und ein Web-App-Manifest mit. Bei einem älteren gespeicherten Symbol den Eintrag neu hinzufügen. Original, Icon-Exporte und der verwendete Bildprompt liegen unter [`app/web/branding/`](app/web/branding/README.md).
+
+## Aufträge und Speicher
+
+Es läuft genau ein Modellauftrag. Weitere **Bildgenerierungen und Bildbearbeitungen** werden in die gemeinsame Warteschlange aufgenommen und starten der Reihe nach. Die Warteschlange zeigt ab dem ersten Sampling-Schritt das aktuelle Vorschaubild samt Schrittzähler; nach Abschluss bleibt das fertige Bild sichtbar. Alle Geräte sehen denselben Fortschritt, dieselbe Sampling-Vorschau und Warteschlange und können Aufträge stoppen oder entfernen. Beim Beenden von OpenGym werden ungestartete Aufträge verworfen.
+
+**Erledigte leeren** entfernt die abgeschlossene Warteschlangenanzeige auf allen Geräten. Bilder, Audiodateien und Chats bleiben gespeichert. Während eines laufenden Auftrags steht diese Funktion nicht zur Verfügung.
+
+Gespeicherte Chats zu öffnen lädt kein Modell. Qwen lädt erst beim Senden einer Nachricht; dabei erscheint ein Ladespinner. Weitere Chat- oder Sprachaufträge benötigen einen freien Modellplatz.
+
+Nach **60 Sekunden ohne laufenden oder wartenden Auftrag** beendet OpenGym die übrigen Modellprozesse und gibt deren RAM und VRAM frei. TTS beendet seinen Worker direkt nach der Ausgabe. „Speicher freigeben“ gibt ungenutzte Modelle sofort frei.
+
+## Verzeichnisse
+
+| Pfad | Inhalt |
+| --- | --- |
+| `run.py`, `start.ps1`, `stop.ps1` | Einstiegspunkt und Windows-Start/Stop |
+| `OpenGym.exe`, `app/desktop/`, `build-desktop.ps1` | Hintergrundstarter, Tray-Menü und reproduzierbarer EXE-Build |
+| `app/server.py`, `app/server_routes.py` | Flask/Waitress und Weiterleitung zum lokalen Backend |
+| `app/backend.py`, `app/api.py` | Modellanbindung und JSON-API |
+| `app/models/`, `data/models.json` | Austauschbare Modelladapter und zentrale Anbieter-/Fähigkeitszuordnung |
+| `app/audio.py`, `Audio/` | Audio-Dienst und private Pakete für ACE-Step und Stable Audio |
+| `app/jobs.py` | Aufträge, Warteschlange, Abbruch und automatische Speicherfreigabe |
+| `app/chat.py`, `app/chat_store.py` | Gespräche, Streaming und SQLite |
+| `app/coding.py` | OpenCode-Projekte, Agentaufträge und lokale Qwen-Anbindung |
+| `app/project_browser.py`, `app/web/project-browser.js` | Ordnerauswahl auf dem PC über die mobile Web-App |
+| `app/voice_contacts.py`, `app/voice_previews.py`, `app/gallery_groups.py` | Stimmenkontakte, Sprach-Hörproben und Galeriegruppen |
+| `app/gallery.py`, `app/resources.py` | Galerie und Ressourcenmonitor |
+| `app/web/` | HTML, CSS, JavaScript und lokale Icons |
+| `MOSS/`, `Qwen-Image/`, `LLM/`, `TTS/` | Modellpakete mit Gewichten, privater Laufzeitumgebung und Inferenzadaptern |
+| `data/opengym.sqlite3` | Maßgebliche Chatdatenbank mit Gesprächen und Nachrichten; SQLite WAL |
+| `outputs/MOSS/`, `outputs/Qwen-Image/` | Bilder direkt als `.png` mit genau einer gleichnamigen `.meta` |
+| `outputs/Qwen/` | Chat-Exporte als lesbare `.md` und vollständige `.meta` |
+| `outputs/TTS/` | WAV-Dateien und gleichnamige `.meta`, einschließlich Hörproben |
+| `outputs/Stable-Audio/`, `outputs/ACE-Step/` | Musik/Sound als WAV und genau eine gleichnamige `.meta`, ohne Ordner je Auftrag |
+| `TTS/voices/` | Gespeicherte Stimmenprofile und Referenzaufnahmen |
+| `OpenCode/` | Private Agentlaufzeit, Konfiguration, Cache und Sitzungsdatenbank |
+| `workspaces/` | Neu angelegte Coding-Projekte; bestehende Projekte bleiben am gewählten Ort |
+| `tests/` | Prüfungen für Chats, SQLite, Warteschlange und die Anwendung |
+
+Vorhandene Chat-Exporte werden automatisch in SQLite übernommen. Danach bleiben die Dateien Exporte; SQLite ist die maßgebliche Speicherung. Alte MOSS-Startdateien und Gradio-API-Aufrufe bleiben kompatibel. Die neue Oberfläche liegt vollständig unter `app/web/`.
+
+## Modelle und Installation
+
+Chat: **Huihui-Qwen3.8-27B-abliterated**, UD-Q4_K_XL, 17,38 GB, Apache 2.0. Vom Herausgeber als unzensierte Variante angeboten; einzelne Ablehnungen bleiben möglich. OpenGym fügt keinen Inhaltsfilter hinzu. Gemessen auf RTX 3060 12 GB, Ryzen 7 1700 und 48 GB RAM: etwa **2,3–2,4 generierte Tokens/s** bei kurzen deutschen Antworten. Kontext: 16.384 Tokens.
+
+Bilder: MOSS-Image SFT und Qwen-Image 2.1. Stimme: die drei vorhandenen Qwen3-TTS-1.7B-Modelle. TTS samt Python und Werkzeugen wurde lokal nach `TTS/` kopiert; das ursprüngliche Projekt wird nicht benötigt oder verändert.
+
+Kein globales Python, Ollama oder CUDA-Toolkit wird installiert. Zum Teilen der Anwendung das Quell-Repository bzw. Quell-ZIP verwenden und auf dem Ziel-PC Setup starten. Ein vollständiger Ordnerumzug einschließlich eigener Dateien ist ebenfalls möglich; Tailscale-Zugang und geschützte Download-Tokens müssen auf dem anderen PC neu eingerichtet werden.
+
+Die Modell-Installer setzen Downloads fort und prüfen die Gewichte. Downloads laufen nacheinander mit einem gemeinsamen Limit von **8 MB/s** (`MOSS/download-settings.json`). Die normale Modellnutzung läuft lokal und offline.
+
+OpenCode wird bei Bedarf mit `OpenCode/install.ps1` lokal installiert. Der Installer lädt ausschließlich das gepinnte offizielle Windows-Archiv mit maximal 8 MB/s und prüft SHA-256. Beim Umzug auf einen anderen PC müssen registrierte externe Projektpfade neu ausgewählt werden.
+
+Modellinformationen und Lizenzen: [LLM](LLM/README.md), [MOSS](MOSS/README.md), [Qwen-Image](Qwen-Image/README.md), [TTS](TTS/README.md).

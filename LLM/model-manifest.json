@@ -1,0 +1,32 @@
+{
+  "revision": "1c69098e9c32db6dc06fc48f1d6cc75ad07da89e",
+  "repository": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+  "engine": "llama.cpp b11786 CUDA 12.4",
+  "model": "Huihui-Qwen3.8-27B-abliterated",
+  "display_name": "Qwen3.8 · uncensored",
+  "quantization": "UD-Q4_K_XL",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "name": "cudart-llama-bin-win-cuda-12.4-x64.zip",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11786/cudart-llama-bin-win-cuda-12.4-x64.zip",
+      "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
+      "destination": "cache/cudart-llama-bin-win-cuda-12.4-x64.zip",
+      "size": 391443627
+    },
+    {
+      "name": "llama-b11786-bin-win-cuda-12.4-x64.zip",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11786/llama-b11786-bin-win-cuda-12.4-x64.zip",
+      "sha256": "d21d6389b17a1d7f76ed29d4da9f6a70f7eabbd1581a55b7003d73c6259028a6",
+      "destination": "cache/llama-b11786-bin-win-cuda-12.4-x64.zip",
+      "size": 272094776
+    },
+    {
+      "name": "Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
+      "url": "https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF/resolve/1c69098e9c32db6dc06fc48f1d6cc75ad07da89e/Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
+      "sha256": "ebbc66b45cf36bf47dc052d560337ff047a8b4eef851c8919d83d623703b6aa4",
+      "destination": "models/Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
+      "size": 17378626464
+    }
+  ]
+}

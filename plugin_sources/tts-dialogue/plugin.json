@@ -1,0 +1,1 @@
+{"api_version":1,"id":"tts-dialogue","name":"Dialogue Batch","version":"1.0.0","description":"Pixel Crushers CSV / ChatMapper XML: Stimmen je Figur, Variablen und WAV-Export.","group":"audio-group","entry":"backend.py","script":"ui.js","style":"ui.css"}
