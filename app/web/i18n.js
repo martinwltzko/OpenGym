@@ -3,6 +3,8 @@
 (() => {
   'use strict';
   const entries = `
+Projekt-Einstellungen|Projekt-Einstellungen|Project settings
+OpenGym-Einstellungen|OpenGym-Einstellungen|OpenGym settings
 Thumbnail-Modell wird geladen …|Thumbnail-Modell wird geladen …|Loading thumbnail model …
 Thumbnail gespeichert.|Thumbnail gespeichert.|Thumbnail saved.
 Thumbnail-Erstellung unterbrochen.|Thumbnail-Erstellung unterbrochen.|Thumbnail creation interrupted.
@@ -572,7 +574,7 @@ Stimmenprofil gespeichert. Die eigene Hörprobe wird jetzt erzeugt.|Stimmenprofi
     '.queue-batch-line strong','.queue-batch-line p','.audio-clip>p','.voice-clip>p',
     '.voice-row-title strong','.profile-identity h2','#voice-selected-name','#voice-preview-contact h3','#voice-language-text',
     '.audio-clip-heading strong','.voice-clip strong',
-    '#viewer-prompt','#viewer-model','#coding-project-title','#coding-path',
+    '#viewer-prompt','#viewer-model','#coding-project-title','#coding-path','#chat-thread-title',
     '#coding-file-list','#coding-file-content','#folder-breadcrumbs','#folder-entries',
     '#folder-selected-path','#model-folder-path','#model-folder-entries',
     '#gallery-group-name','.group-caption strong','.audio-folder-open strong',

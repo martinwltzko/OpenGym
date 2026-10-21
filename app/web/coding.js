@@ -27,10 +27,12 @@ $('#coding-project-form').onsubmit = e => {
 function showCodingThread() {
   $('#coding-list-screen').hidden = true;
   $('#coding-thread-screen').hidden = false;
+  document.dispatchEvent(new CustomEvent('opengym:thread', {detail:{app:'coding', open:true}}));
 }
 function showCodingList() {
   $('#coding-list-screen').hidden = false;
   $('#coding-thread-screen').hidden = true;
+  document.dispatchEvent(new CustomEvent('opengym:thread', {detail:{app:'coding', open:false}}));
   loadCoding();
 }
 $('#coding-back').onclick = showCodingList;
@@ -101,6 +103,7 @@ $('#coding-form').onsubmit = e => {
     C.fresh = false;
     C.revision = '';
     $('#coding-input').value = '';
+    $('#coding-input').style.height = 'auto';
     await poll(true);
     await loadCoding();
     $('#coding-messages').scrollTop = $('#coding-messages').scrollHeight;
@@ -142,7 +145,7 @@ projectDeleteDialog.setAttribute('aria-labelledby', 'delete-project-title');
 projectDeleteDialog.innerHTML = `<h2 id="delete-project-title">Projekt entfernen?</h2><p id="delete-project-description"></p><p>Der Projektordner und seine Dateien bleiben auf dem PC erhalten.</p><div class="confirm-actions"><button class="secondary" id="delete-project-cancel">Abbrechen</button><button class="danger" id="delete-project-confirm">Entfernen</button></div>`;
 document.body.append(projectDeleteDialog);
 const projectThreadDelete=document.createElement('button');
-projectThreadDelete.className='icon-button';projectThreadDelete.setAttribute('aria-label','Projekt entfernen');
+projectThreadDelete.id='coding-delete-current';projectThreadDelete.className='icon-button';projectThreadDelete.setAttribute('aria-label','Projekt entfernen');
 projectThreadDelete.innerHTML=icon('trash');$('#coding-files').before(projectThreadDelete);
 let deletingProject=null,projectSwipe=null,suppressProjectClick=0;
 function confirmDeleteProject(identity){

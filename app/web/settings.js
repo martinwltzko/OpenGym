@@ -118,12 +118,12 @@ loadSettings();setInterval(()=>loadSettings(),5000);
 /* Keep the phone header to the wordmark and one action menu. */
 (()=>{
   const header=document.querySelector('.header-actions');
-  const mobile=window.matchMedia('(max-width:640px)');
+  const mobile=window.matchMedia('(max-width:760px), (pointer:coarse)');
   const toggle=document.createElement('button');
   toggle.type='button';toggle.id='mobile-header-toggle';toggle.className='mobile-header-toggle';
   toggle.setAttribute('aria-label','Menü öffnen');toggle.setAttribute('aria-haspopup','menu');
   toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','mobile-header-menu');
-  toggle.innerHTML='<span>Menü</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg><span class="mobile-menu-dot" hidden></span>';
+  toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span class="mobile-menu-dot" hidden></span>';
   const menu=document.createElement('div');
   menu.id='mobile-header-menu';menu.className='mobile-header-menu';menu.hidden=true;
   menu.setAttribute('role','menu');menu.setAttribute('aria-label','Studio-Menü');
@@ -164,7 +164,10 @@ loadSettings();setInterval(()=>loadSettings(),5000);
     const count=menu.querySelector('.mobile-menu-count'),hasJobs=!queueBadge.hidden&&Number(queueBadge.textContent)>0;
     count.textContent=queueBadge.textContent;count.hidden=!hasJobs;
     toggle.querySelector('.mobile-menu-dot').hidden=!hasJobs;
+    toggle.classList.toggle('has-notification',hasJobs);
+    toggle.setAttribute('aria-description',hasJobs?(document.documentElement.lang==='en'?'Active or queued tasks':'Aktive oder wartende Aufträge'):'');
   }
   new MutationObserver(syncQueueCount).observe(queueBadge,{attributes:true,childList:true,subtree:true,characterData:true});
   syncQueueCount();
+  document.addEventListener('opengym:language',syncQueueCount);
 })();
