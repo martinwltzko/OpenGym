@@ -22,6 +22,22 @@ class ModelRegistry:
         self.lock = threading.RLock()
         self.engines = {}
         self.config = json.loads(self.path.read_text(encoding="utf-8"))
+        if path is None:
+            baseline = json.loads((ROOT / "config/models.default.json").read_text(encoding="utf-8"))
+            changed = False
+            for key, value in baseline['providers'].items():
+                if value.get('adapter') == 'app.models.adapters:resident_text' and key not in self.config['providers']:
+                    self.config['providers'][key] = value
+                    changed = True
+            identity = baseline["defaults"].get("orchestration")
+            if identity and 'orchestration' not in self.config['defaults']:
+                self.config["defaults"]["orchestration"] = identity
+                changed = True
+            if changed:
+                self._validate(self.config)
+                temporary = self.path.with_suffix('.tmp')
+                temporary.write_text(json.dumps(self.config,ensure_ascii=False,indent=2),encoding='utf-8')
+                temporary.replace(self.path)
         self._validate(self.config)
 
     @staticmethod
@@ -30,7 +46,7 @@ class ModelRegistry:
             if role not in config["providers"][identity]["capabilities"]:
                 raise ValueError(f"Provider {identity} does not support {role}.")
         for spec in config["providers"].values():
-            allowed = {"app.models.adapters:"+name for name in ("moss", "qwen_image", "llama_cpp", "qwen_tts", "audio")}
+            allowed = {"app.models.adapters:"+name for name in ("moss", "qwen_image", "llama_cpp", "resident_text", "qwen_tts", "audio")}
             if spec["adapter"] not in allowed or spec.get("transport", "local") != "local":
                 raise ValueError("OpenGym erlaubt ausschließlich lokale Open-Weights-Modelladapter.")
             if any(key in spec.get("settings", {}) for key in ("base_url", "api_url", "endpoint", "api_key", "token")):
@@ -57,18 +73,21 @@ class ModelRegistry:
     def binding(self, role):
         return ModelBinding(self, role)
 
-    def unload(self, except_ids=()):
+    def unload(self, except_ids=(), force=False):
         with self.lock:
             for identity, engine in self.engines.items():
                 if identity not in except_ids:
-                    engine.unload()
+                    if not force and hasattr(engine, 'release_transient'):
+                        engine.release_transient()
+                    else:
+                        engine.unload()
 
     def reload(self):
         """Call under the job admission lock, while idle."""
         candidate = json.loads(self.path.read_text(encoding="utf-8"))
         self._validate(candidate)
         with self.lock:
-            self.unload()
+            self.unload(force=True)
             self.engines.clear()
             self.config = candidate
         return self.snapshot()
@@ -79,7 +98,7 @@ class ModelRegistry:
             candidate = copy.deepcopy(self.config)
             candidate["defaults"][role] = identity
             self._validate(candidate)
-            self.unload()
+            self.unload(force=role == 'orchestration')
             temporary = self.path.with_suffix(".tmp")
             temporary.write_text(json.dumps(candidate, ensure_ascii=False, indent=2), encoding="utf-8")
             temporary.replace(self.path)
@@ -124,7 +143,9 @@ class ModelRegistry:
                 except (OSError, ValueError, KeyError, RuntimeError):
                     installed = False
                 providers.append({"id": key, "label": value["label"], "capabilities": value["capabilities"],
-                    "installed": installed, "custom": bool(value.get("custom")), "transport": "local"})
+                    "installed": installed, "custom": bool(value.get("custom")), "transport": "local",
+                    "apps": value.get("apps"), "knowledge_cutoff": value.get("knowledge_cutoff"),
+                    "resident": value.get("adapter") == 'app.models.adapters:resident_text'})
             return {"defaults": copy.deepcopy(self.config["defaults"]), "providers": providers}
 
 

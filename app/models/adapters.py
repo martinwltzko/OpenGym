@@ -47,6 +47,12 @@ def llama_cpp(spec):
     return LlmEngine(**spec.get("settings", {}))
 
 
+def resident_text(spec):
+    sys.path.insert(0, str(ROOT / "inference" / "LLM"))
+    from app.models.resident_text import ResidentTextEngine
+    return ResidentTextEngine(**spec.get("settings", {}))
+
+
 def qwen_tts(spec):
     from inference.TTS.engine import VoiceEngine
     return VoiceEngine(**spec.get("settings", {}))

@@ -79,7 +79,9 @@ class LlmEngine:
         self.model_name = manifest["model"]
         self.model_label = manifest.get("display_name", self.model_name)
         self.model_bytes, self.model_sha256 = entry["size"], entry["sha256"]
-        self.ready_file = manifest_file.parent / "installation-ready.json"
+        self.ready_file = manifest_file.parent / manifest.get("receipt", "installation-ready.json")
+        self.knowledge_cutoff = manifest.get('knowledge_cutoff')
+        self.model_quantization = manifest.get('quantization')
         self.lock = threading.RLock()
         self.process = self.job = self.log = None
         self.settings = json.loads((ROOT / "settings.json").read_text(encoding="utf-8"))
@@ -93,7 +95,7 @@ class LlmEngine:
 
     def installed(self):
         try:
-            ready = json.loads(self.ready_file.read_text(encoding="utf-8"))
+            ready = json.loads(self.ready_file.read_text(encoding="utf-8-sig"))
             return (ready["model_sha256"] == self.model_sha256 and self.model_path.stat().st_size == self.model_bytes
                     and (ROOT / "runtime" / "llama-server.exe").is_file())
         except (OSError, ValueError, KeyError):
@@ -130,6 +132,8 @@ class LlmEngine:
             env[name] = str(directory)
         env["HF_HUB_OFFLINE"] = "1"
         env["LLAMA_API_KEY"] = self.api_key
+        if str(self.settings["gpu_layers"]) == "0":
+            env["CUDA_VISIBLE_DEVICES"] = "-1"
         args = [str(ROOT / "runtime" / "llama-server.exe"), "--model", str(self.model_path),
                 "--alias", self.model_name, "--host", "127.0.0.1", "--port", str(self.settings["port"]),
                 "--ctx-size", str(self.settings["context_size"]), "--parallel", "1",
@@ -139,12 +143,14 @@ class LlmEngine:
                 "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0",
                 "--jinja", "--chat-template-kwargs", '{"enable_thinking":false}',
                 "--no-webui", "--offline", "--fit", "on", "--fit-target", "1536"]
-        self.log = (ROOT / "logs" / "engine.log").open("w", encoding="utf-8")
+        log_name = "engine" if self.settings['port'] == 8190 else f"engine-{self.settings['port']}"
+        self.log = (ROOT / "logs" / f"{log_name}.log").open("w", encoding="utf-8")
         try:
             self.process = subprocess.Popen(args, cwd=ROOT, env=env, stdout=self.log, stderr=subprocess.STDOUT,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+                creationflags=(subprocess.CREATE_NO_WINDOW | (subprocess.BELOW_NORMAL_PRIORITY_CLASS if self.settings.get("background") else 0)) if os.name == "nt" else 0)
             self.job = ProcessJob(self.process)
-            (ROOT / "logs" / "worker.json").write_text(json.dumps({"pid": self.process.pid, "owner_pid": os.getpid(), "args": args}, indent=2), encoding="utf-8")
+            worker_file = "worker.json" if self.settings['port'] == 8190 else f"worker-{self.settings['port']}.json"
+            (ROOT / "logs" / worker_file).write_text(json.dumps({"pid": self.process.pid, "owner_pid": os.getpid(), "args": args}, indent=2), encoding="utf-8")
             deadline = time.monotonic() + 300
             while time.monotonic() < deadline:
                 context.check()
@@ -187,6 +193,7 @@ class LlmEngine:
                 "stream_options": {"include_usage": True}, "max_tokens": max_tokens,
                 "temperature": temperature, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
                 "presence_penalty": 1.5, "chat_template_kwargs": {"enable_thinking": False}}
+            payload.update(self.settings.get("sampling", {}))
             events = queue.Queue()
             stopped = threading.Event()
 

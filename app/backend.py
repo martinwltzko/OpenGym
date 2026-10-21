@@ -44,13 +44,16 @@ def prepare_engine(engine):
 
 chat = ChatService(jobs, release_images, engine=models.binding("chat"),
     engine_factory=lambda identity: models.engine("chat", identity), prepare_engine=prepare_engine)
+from app.orchestration import TitleOrchestrator
+orchestration = TitleOrchestrator(models, chat)
+chat.on_reply = orchestration.schedule
 from app.coding import CodingService
 coding = CodingService(jobs, chat, release_images)
 
 
-def release_models():
+def release_models(force=False):
     coding.unload()
-    models.unload()
+    models.unload(force=force)
 
 
 from app.audio import AudioService
@@ -323,7 +326,7 @@ def build_app():
         gr.Button(visible=False).click(jobs.snapshot, outputs=job_response, queue=False, api_name="generation_status")
         def guarded_release():
             try:
-                return jobs.when_idle(release_models)
+                return jobs.when_idle(lambda: release_models(force=True))
             except BusyError as exc:
                 raise gr.Error(str(exc)) from exc
 

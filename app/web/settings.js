@@ -44,7 +44,7 @@ function updateModelButtons(){
   if(!MS.data)return;
   const installed=id=>MS.data.models.providers.some(p=>p.id===id&&p.installed);
   const chatModel=MS.data.models.providers.find(p=>p.id===modelChoice('dms'));
-  if(chatModel){$('#chat-model-label').textContent=chatModel.label+' · lokal';$('#chat-download').hidden=chatModel.installed;}
+  if(chatModel){$('#chat-model-label').textContent=chatModel.label+' · lokal';$('#chat-download').hidden=chatModel.installed;$('#chat-input').placeholder='Nachricht schreiben …';$('#dm-thread-screen .qwen-avatar').textContent=chatModel.label[0];}
   $('#chat-send').disabled=!!S.state?.job.active||!installed(modelChoice('dms'));
   if(!installed(modelChoice('voice')))$('#voice-submit').disabled=true;
   if(!installed(modelChoice('coding')))$('#coding-send').disabled=true;
@@ -55,7 +55,7 @@ const modelBaseRenderJob=renderJob;
 renderJob=function(job){modelBaseRenderJob(job);updateModelButtons()};
 function renderAppModels(data){
   for(const [app,role] of Object.entries(appModelRoles)){
-    const options=data.providers.filter(p=>p.installed&&p.capabilities.includes(role));
+    const options=data.providers.filter(p=>p.installed&&p.capabilities.includes(role)&&(!p.apps||p.apps.includes(app)));
     const saved=MS.choices[app]||sessionStorage.getItem('opengym.model.'+app);
     const chosen=options.some(p=>p.id===saved)?saved:options.some(p=>p.id===data.defaults[role])?data.defaults[role]:options[0]?.id||'';
     MS.choices[app]=chosen;
@@ -75,7 +75,12 @@ function renderSettings(){
   const signature=JSON.stringify(data);if(signature===MS.signature)return;MS.signature=signature;
   $('#settings-plugins').innerHTML=(data.plugins||[]).map(p=>`<div class="settings-plugin"><div><strong>${esc(p.name)}</strong><small>${esc(p.version)} · ${esc(p.archive)}</small><p class="settings-help">${esc(p.description)}</p></div><label class="settings-switch-row"><span class="sr-only">${esc(p.name)} aktivieren</span><input type="checkbox" role="switch" data-plugin-toggle="${esc(p.id)}" ${p.enabled?'checked':''}><span class="settings-switch-track" aria-hidden="true"></span></label></div>`).join('')||'<p class="settings-help">Keine gültigen Plugin-ZIPs gefunden.</p>';
   $('#settings-defaults').innerHTML=Object.entries(data.models.defaults).map(([role,id])=>`<label class="settings-default-row"><span>${esc(modelRoleLabels[role]||role)}</span><select data-default-role="${esc(role)}">${data.models.providers.filter(p=>p.capabilities.includes(role)).map(p=>`<option value="${esc(p.id)}" ${p.id===id?'selected':''} ${!p.installed?'disabled':''}>${esc(p.label)}${p.installed?'':' · nicht installiert'}</option>`).join('')}</select></label>`).join('');
-  $('#settings-installed').innerHTML=data.models.providers.filter(p=>p.installed).map(p=>`<div class="settings-model-row"><span class="settings-model-dot"></span><div><strong>${esc(p.label)}</strong><small>${p.capabilities.map(r=>esc(modelRoleLabels[r]||r)).join(' · ')}</small></div>${p.custom?`<button class="icon-button" data-remove-model="${esc(p.id)}" aria-label="Modell aus Auswahl entfernen">${icon('trash')}</button>`:''}</div>`).join('')||'<p class="settings-help">Noch keine Modellgewichte installiert.</p>';
+  $('#settings-installed').innerHTML=data.models.providers.filter(p=>p.installed).map(p=>{
+    const helper=p.id===data.models.defaults.orchestration?data.orchestration:null;
+    const ram=Number(helper?.ram_bytes/1024**3||0).toLocaleString(window.OpenGymI18n?.locale||'de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
+    const resident=helper?`<small><span>${helper.loaded?'Dauerhaft im RAM':'Hilfsmodell wird bei Bedarf geladen'}</span>${helper.loaded?` · CPU · ${ram} GB`:''}</small>`:'';
+    return `<div class="settings-model-row"><span class="settings-model-dot"></span><div><strong>${esc(p.label)}</strong><small>${p.capabilities.map(r=>`<span>${esc(r==='chat'&&p.apps?.includes('dms')&&!p.apps.includes('coding')?'Chat':modelRoleLabels[r]||r)}</span>`).join(' · ')}</small>${resident}</div>${p.custom?`<button class="icon-button" data-remove-model="${esc(p.id)}" aria-label="Modell aus Auswahl entfernen">${icon('trash')}</button>`:''}</div>`;
+  }).join('')||'<p class="settings-help">Noch keine Modellgewichte installiert.</p>';
   $('#settings-catalog').innerHTML=data.catalog.map(p=>{const queued=data.install_queue.some(q=>q.model===p.id&&['queued','waiting','running'].includes(q.status));return `<article class="settings-catalog-card"><strong>${esc(p.label)}</strong><p>${p.size_gb.toFixed(1)} GB Gewichte${p.gated?' · Hugging Face':''}</p>${p.note?`<small>${esc(p.note)}</small>`:''}<div><button class="${p.installed?'secondary':'primary'} compact" data-install-model="${esc(p.id)}" ${p.installed||queued?'disabled':''}>${p.installed?'Installiert':queued?'Eingereiht':'Installieren'}</button>${p.gated?`<a href="${esc(p.gated)}" target="_blank" rel="noopener">Modellfreigabe ↗</a>`:''}</div></article>`}).join('');
   $('#settings-install-queue').innerHTML=data.install_queue.filter(q=>q.status!=='completed').map(q=>`<p class="settings-help">${esc(data.catalog.find(p=>p.id===q.model)?.label||q.model)} · ${esc({queued:'Wartet',waiting:'Wartet auf den laufenden Download',running:'Wird installiert',failed:'Fehlgeschlagen'}[q.status]||q.status)}${q.error?' · '+esc(q.error):''}</p>`).join('');
   const configured=data.credentials.some(c=>c.id==='huggingface'&&c.configured);

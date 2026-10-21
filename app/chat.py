@@ -1,6 +1,7 @@
 """Server-owned conversations: browser disconnects never own inference or history."""
 import copy
 import json
+import logging
 import threading
 import time
 import uuid
@@ -32,6 +33,7 @@ class ChatService:
         self.conversations = self.store.load()
         self.current = self.store.preference("current")
         self.active_conversation = None
+        self.on_reply = None
         deleted = self.store.deleted()
         for path in self.directory.glob("*.meta"):
             try:
@@ -85,7 +87,8 @@ class ChatService:
         parts = [f"# {conversation['title']}\n\nModel: {conversation['model']}\n"]
         for message in conversation["messages"]:
             if message["content"]:
-                parts.append(f"\n## {'You' if message['role'] == 'user' else 'Qwen'}\n\n{message['content']}\n")
+                speaker = 'You' if message['role'] == 'user' else message.get('model', conversation['model'])
+                parts.append(f"\n## {speaker}\n\n{message['content']}\n")
                 if message.get("status") in ("cancelled", "interrupted"):
                     parts.append("\n*Reply stopped.*\n")
         document = self.directory / f"{conversation_id}.md"
@@ -219,6 +222,7 @@ class ChatService:
                 context.check()
                 with self.lock:
                     conversation = self.conversations[conversation_id]
+                    conversation['model'] = getattr(engine, 'model_name', MODEL_NAME)
                     if not conversation["messages"]:
                         conversation["title"] = text[:55] + ("…" if len(text) > 55 else "")
                     conversation["messages"].append({"role": "user", "content": text})
@@ -246,6 +250,11 @@ class ChatService:
                         self.release_images()
                     context.check()
                     engine.generate(history, max_tokens, temperature, context, update)
+                    if self.on_reply:
+                        try:
+                            self.on_reply(conversation_id)
+                        except Exception:
+                            logging.exception('Could not schedule a conversation title')
                 except BaseException as exc:
                     with self.lock:
                         answer["status"] = "cancelled" if context.cancelled.is_set() else "failed"
@@ -254,5 +263,6 @@ class ChatService:
                     raise
 
             prompt = "[Temporärer Chat]" if self.conversations[conversation_id].get("temporary") else text
-            return self.jobs.start(getattr(engine, "model_name", MODEL_NAME), prompt, 0, work, engine.unload, kind="chat")
+            cleanup = getattr(engine, 'release_transient', engine.unload)
+            return self.jobs.start(getattr(engine, "model_name", MODEL_NAME), prompt, 0, work, cleanup, kind="chat")
         return self.jobs.when_idle(admitted)

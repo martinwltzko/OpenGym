@@ -77,7 +77,15 @@ Es läuft genau ein Modellauftrag. Weitere **Bildgenerierungen und Bildbearbeitu
 
 **Erledigte leeren** entfernt die abgeschlossene Warteschlangenanzeige auf allen Geräten. Bilder, Audiodateien und Chats bleiben gespeichert. Während eines laufenden Auftrags steht diese Funktion nicht zur Verfügung.
 
-Gespeicherte Chats zu öffnen lädt kein Modell. Qwen lädt erst beim Senden einer Nachricht; dabei erscheint ein Ladespinner. Weitere Chat- oder Sprachaufträge benötigen einen freien Modellplatz.
+Gespeicherte Chats zu öffnen lädt kein großes Chatmodell. Qwen lädt erst beim Senden einer Nachricht; dabei erscheint ein Ladespinner. Weitere Chat- oder Sprachaufträge benötigen einen freien Modellplatz.
+
+**Schnelles Hilfsmodell:** LFM2.5-1.2B Instruct (QAD-Q4_0, 696 MB Gewichte) ist im Modellkatalog mit einem Klick installierbar. Es bleibt für automatische Chat-Titel auf der CPU im RAM, unabhängig vom GPU-Auftrag. Der Titel entsteht nach der ersten vollständigen Antwort und wird nach drei vollständigen Antworten einmal verfeinert. Eigene Titel bleiben bestehen; temporäre Chats samt Titeln bleiben ausschließlich im RAM. Der Helfer erhält nur kurze Ausschnitte der ersten Nachrichten und besitzt keine Werkzeuge oder Dateizugriffe.
+
+In den Chat-Einstellungen ist **LFM2.5 · Schnell** zusätzlich für kurze Antworten auswählbar. Dafür wird ein eigener GPU-Kontext geladen; der CPU-Helfer bleibt warm. Coding nutzt weiterhin das dafür ausgewählte größere Modell. Gemessen auf Ryzen 7 1700 / RTX 3060: etwa **26 Ausgabe-Token/s CPU**, **261 Ausgabe-Token/s GPU**, rund **1,5 GB RAM** für den CPU-Prozess, jeweils bei kurzem Kontext. GPU-Laden und lange Eingaben benötigen zusätzliche Zeit. Reproduzierbarer, ausdrücklich zu startender Test: `tests/benchmark_fast_text.py`. Die Messung ist keine Geschwindigkeitsgarantie für jeden Prompt.
+
+Das [offizielle LiquidAI-Modell](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct) nennt Mitte 2024 als Wissensstand; es ist kein verifiziert unzensiertes Finetuning. Die Gewichte unterliegen der LFM Open License 1.0. Der Standard für Hilfsaufgaben ist separat unter **Einstellungen → Modelle → Hilfsmodell** konfiguriert. Modellwechsel und automatische Speicherfreigabe lassen den CPU-Helfer geladen; die ausdrücklich bestätigte Aktion **Speicher freigeben**, ein Konfigurationswechsel oder das Beenden von OpenGym geben auch ihn frei. Die nächste Titelanfrage lädt ihn bei Bedarf erneut.
+
+Als alternative Hilfs- und Kurzchatmodelle stehen **Ministral 3 3B** (2,15 GB), **Gemma 4 E2B QAT** (3,35 GB) und **Qwen3.5 0.8B** (0,56 GB) im Katalog. Installation ändert keine Standards oder App-Auswahl. Es bleibt jeweils nur das ausgewählte Hilfsmodell im CPU-RAM. Die übrigen Modelle werden bei Bedarf geladen. Ihre Chat-Auswahl ist vom Coding-Modell getrennt.
 
 Nach **60 Sekunden ohne laufenden oder wartenden Auftrag** beendet OpenGym die übrigen Modellprozesse und gibt deren RAM und VRAM frei. TTS beendet seinen Worker direkt nach der Ausgabe. „Speicher freigeben“ gibt ungenutzte Modelle nach Bestätigung sofort frei.
 

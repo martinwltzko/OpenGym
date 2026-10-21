@@ -5,7 +5,8 @@
     "chat": "qwen-chat",
     "speech": "qwen-tts",
     "sound_effects": "stable-small-sfx",
-    "music": "ace-step"
+    "music": "ace-step",
+    "orchestration": "lfm-fast"
   },
   "providers": {
     "moss-sft": {
@@ -87,6 +88,64 @@
         "output": "ACE-Step",
         "max_duration": 180,
         "steps": 8
+      }
+    },
+    "lfm-fast": {
+      "label": "LFM2.5 · Schnell",
+      "adapter": "app.models.adapters:resident_text",
+      "capabilities": [
+        "chat",
+        "orchestration"
+      ],
+      "apps": [
+        "dms"
+      ],
+      "knowledge_cutoff": "2024-06",
+      "settings": {
+        "manifest_path": "inference/LLM/fast-text-manifest.json"
+      }
+    },
+    "ministral-fast": {
+      "label": "Ministral 3 · 3B",
+      "adapter": "app.models.adapters:resident_text",
+      "capabilities": [
+        "chat",
+        "orchestration"
+      ],
+      "apps": [
+        "dms"
+      ],
+      "settings": {
+        "manifest_path": "inference/LLM/ministral-manifest.json"
+      }
+    },
+    "gemma-fast": {
+      "label": "Gemma 4 · E2B",
+      "adapter": "app.models.adapters:resident_text",
+      "capabilities": [
+        "chat",
+        "orchestration"
+      ],
+      "apps": [
+        "dms"
+      ],
+      "settings": {
+        "manifest_path": "inference/LLM/gemma-manifest.json"
+      },
+      "knowledge_cutoff": "2025-01"
+    },
+    "qwen-fast": {
+      "label": "Qwen3.5 · 0.8B",
+      "adapter": "app.models.adapters:resident_text",
+      "capabilities": [
+        "chat",
+        "orchestration"
+      ],
+      "apps": [
+        "dms"
+      ],
+      "settings": {
+        "manifest_path": "inference/LLM/qwen-fast-manifest.json"
       }
     }
   }

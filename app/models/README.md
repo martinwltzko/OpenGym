@@ -20,6 +20,7 @@ Einstellungen der mitgelieferten Adapter:
 | `moss` | `weights`: Verzeichnis eines kompatiblen MOSS-Modellpakets |
 | `qwen_image` | `port` optional; `model_files`: `dit`, `encoder`, `vae` sind Dateinamen relativ zu ComfyUIs jeweiligen Modellordnern |
 | `llama_cpp` | `manifest_path`: eigener Pfad relativ zu OpenWeights; `settings`: optionale llama.cpp-Laufzeiteinstellungen |
+| `resident_text` | `manifest_path`: lokales GGUF-Manifest; `settings.cpu` und `settings.gpu`: getrennte Laufzeiteinstellungen; Fähigkeit `orchestration` für den CPU-Helfer, `chat` für den GPU-Kontext |
 | `qwen_tts` | `model_paths`: optionale lokale Verzeichnisse für `preset`, `design`, `clone` |
 | `audio` | `family`, `package`, `weights`, `output`, `max_duration`, `steps`; ACE-Step zusätzlich `diffusion_model`, `language_model` |
 
@@ -39,6 +40,8 @@ Alle Gewichte liegen unter `models/`, Infrastruktur und Installationsbelege auß
 
 - WAV und genau eine gleichnamige JSON-Datei mit Endung `.meta` liegen flach unter `outputs/Stable-Audio` bzw. `outputs/ACE-Step`.
 - Die Metadaten enthalten Anbieter-ID, Gewichtsrevision, Seed, Prompt, Einstellungen, Samplingrate und Laufzeit.
-- Öffnen von Tabs, Bibliotheken oder Modelllisten lädt keine Gewichte.
+- Öffnen von Tabs, Bibliotheken oder Modelllisten lädt keine großen Modellgewichte. Der separat konfigurierte, installierte `resident_text`-Helfer wird beim Start auf der CPU warmgehalten.
 - Audio-Worker werden nach jedem Auftrag beendet, einschließlich CUDA-Kontext; beim Abbruch wird auch der zugehörige Windows-Prozessbaum beendet.
 - Andere Modellprozesse werden vor dem Wechsel des GPU-Auftrags freigegeben; die bestehende Freigabe nach 60 Sekunden bleibt erhalten.
+
+`release_transient()` gibt bei einem residenten Adapter nur den GPU-Kontext frei. `unload()` beendet alle Kontexte, etwa bei ausdrücklich bestätigter Speicherfreigabe, Modellkonfigurationswechsel und Programmende. Der Titel-Dienst in `app/orchestration.py` arbeitet außerhalb des GPU-Auftragsplatzes und speichert Titel über den bestehenden ChatStore. `apps: ["dms"]` begrenzt einen Chat-Anbieter auf die Chat-Auswahl; `supports_coding = False` verhindert zusätzlich die Verwendung durch OpenCode.

@@ -1,0 +1,16 @@
+{
+  "repository": "ggml-org/Qwen3.5-0.8B-GGUF",
+  "revision": "807dfd9a6fadbf703207aac3bfb0b2b3040d077c",
+  "model": "Qwen3.5-0.8B",
+  "display_name": "Qwen3.5 · 0.8B",
+  "quantization": "Q4_0",
+  "license": "Apache-2.0",
+  "license_url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+  "receipt": "../../data/model-manifests/qwen-fast-ready.json",
+  "files": [{
+    "name": "Qwen3.5-0.8B-Q4_0.gguf",
+    "destination": "../../models/Qwen3.5/Qwen3.5-0.8B-Q4_0.gguf",
+    "size": 563036064,
+    "sha256": "57d1997790d1744fba5b40a7317df71ea5e2acee28c47e78f0cce39c0703f8cf"
+  }]
+}

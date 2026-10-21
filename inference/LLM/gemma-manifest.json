@@ -1,0 +1,17 @@
+{
+  "repository": "google/gemma-4-E2B-it-qat-q4_0-gguf",
+  "revision": "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+  "model": "Gemma-4-E2B-it",
+  "display_name": "Gemma 4 · E2B",
+  "quantization": "QAT-Q4_0",
+  "license": "Apache-2.0",
+  "license_url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+  "knowledge_cutoff": "2025-01",
+  "receipt": "../../data/model-manifests/gemma-ready.json",
+  "files": [{
+    "name": "gemma-4-E2B_q4_0-it.gguf",
+    "destination": "../../models/Gemma/gemma-4-E2B_q4_0-it.gguf",
+    "size": 3349516256,
+    "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+  }]
+}

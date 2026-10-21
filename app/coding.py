@@ -146,6 +146,8 @@ class CodingService:
 
     def send(self, identity, message, fresh=False, model=None):
         engine = self.chat.resolve_engine(model)
+        if getattr(engine, 'supports_coding', True) is False:
+            raise ValueError('Dieses Hilfsmodell ist für Titel und kurze Chats gedacht. Bitte ein Coding-Modell wählen.')
         message = str(message or "").strip()
         if not message or len(message) > 16000:
             raise ValueError("Bitte einen Auftrag mit 1 bis 16.000 Zeichen eingeben.")

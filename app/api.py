@@ -98,7 +98,8 @@ def router(studio):
             chat["export_file"] = media_url(chat["export_file"])
         return {"job": job, "chat": chat, "model_label": studio.chat.engine.model_label,
                 "model": studio.chat.engine.model_name, "idle_release_seconds": 60, "server_time": time.time(),
-                "resources": monitor.snapshot()}
+                "resources": monitor.snapshot(),
+                "orchestration": studio.orchestration.snapshot() if hasattr(studio, 'orchestration') else None}
 
     @api.get("/models")
     def models():
@@ -393,7 +394,7 @@ def router(studio):
 
     @api.post("/release")
     def release():
-        return invoke(lambda: studio.jobs.release_now(studio.release_models))
+        return invoke(lambda: studio.jobs.release_now(lambda: studio.release_models(force=True)))
 
     @api.post("/queue/clear")
     def clear_finished_queue(data: dict = Body(...)):

@@ -1,0 +1,16 @@
+{
+  "repository": "mistralai/Ministral-3-3B-Instruct-2512-GGUF",
+  "revision": "eb599d408350ea2bb60452cb86be7c7b2fc28227",
+  "model": "Ministral-3-3B-Instruct-2512",
+  "display_name": "Ministral 3 · 3B",
+  "quantization": "Q4_K_M",
+  "license": "Apache-2.0",
+  "license_url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+  "receipt": "../../data/model-manifests/ministral-ready.json",
+  "files": [{
+    "name": "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+    "destination": "../../models/Ministral/Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+    "size": 2147023008,
+    "sha256": "9ed150d4367e68df0ac8e1540f6ddc65b42d0ee26378329d1ecbca60f93fc5f8"
+  }]
+}

@@ -3,6 +3,17 @@
 (() => {
   'use strict';
   const entries = `
+Antwort entsteht …|Antwort entsteht …|Writing a reply …
+Gespräch|Gespräch|Conversation
+Nachricht schreiben …|Nachricht schreiben …|Write a message …
+Nachricht schreiben.|Nachricht schreiben.|Write a message.
+Starte oben rechts einen neuen Chat.|Starte oben rechts einen neuen Chat.|Start a new chat at the top right.
+Hilfsmodell|Hilfsmodell|Assistant model
+Hilfsmodell bereit|Hilfsmodell bereit|Assistant model ready
+Dauerhaft im RAM|Dauerhaft im RAM|Kept in RAM
+Hilfsmodell wird bei Bedarf geladen|Hilfsmodell wird bei Bedarf geladen|Assistant model loads when needed
+Hilfsmodell noch nicht installiert. Einstellungen → Modelle → LFM2.5.|Hilfsmodell noch nicht installiert. Einstellungen → Modelle → LFM2.5.|Assistant model not installed. Settings → Models → LFM2.5.
+Dauerhaft im CPU-RAM für Chat-Titel; GPU für kurze Antworten. Wissensstand: Mitte 2024.|Dauerhaft im CPU-RAM für Chat-Titel; GPU für kurze Antworten. Wissensstand: Mitte 2024.|Kept in CPU RAM for chat titles; GPU for quick replies. Knowledge cutoff: mid-2024.
 Projekt-Einstellungen|Projekt-Einstellungen|Project settings
 OpenGym-Einstellungen|OpenGym-Einstellungen|OpenGym settings
 Thumbnail-Modell wird geladen …|Thumbnail-Modell wird geladen …|Loading thumbnail model …

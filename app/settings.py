@@ -64,6 +64,7 @@ class Settings:
             return {"local_only":True,"models":models,"credentials":self.credentials.public(),
                 "catalog":[dict(item,installed=by_id.get(item["id"],{}).get("installed",False)) for item in CATALOG],
                 "install_queue":copy.deepcopy(self.queue),"tailscale":tailscale,
+                "orchestration":self.studio.orchestration.snapshot() if hasattr(self.studio,'orchestration') else None,
                 "plugins":self.studio.plugins.snapshot() if hasattr(self.studio,'plugins') else []}
 
     def install(self, identity):
@@ -92,7 +93,9 @@ class Settings:
                 catalog=next((entry for entry in CATALOG if entry["id"]==item["model"]),{"kind":"llm-runtime"})
                 python=next((ROOT/"inference/MOSS/runtime").glob("cpython-3.12.*-windows-x86_64-none/python.exe"))
                 kind=catalog["kind"]
-                if kind in ("moss","qwen-image","llm","llm-runtime"):
+                if kind == 'fast-llm':
+                    command=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/'inference/LLM/install-text.ps1'),'-Manifest',catalog.get('manifest','fast-text-manifest.json')]
+                elif kind in ("moss","qwen-image","llm","llm-runtime"):
                     package={"moss":"MOSS","qwen-image":"Qwen-Image","llm":"LLM","llm-runtime":"LLM"}[kind]
                     command=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/'inference'/package/"install.ps1")]
                     if kind=="llm-runtime": command.append("-RuntimeOnly")
@@ -143,7 +146,7 @@ class Settings:
                 if not files: raise ValueError("Keine Safetensors-Gewichte im Modellordner gefunden.")
                 receipt=installation_manifest(path);receipt.parent.mkdir(parents=True,exist_ok=True)
                 receipt.write_text(json.dumps({"repo":"local","revision":identity,"files":files,"verified":True},indent=2),encoding="utf-8")
-        elif adapter=="llama_cpp":
+        elif adapter in ("llama_cpp", "resident_text"):
             if path.suffix.lower()!=".gguf": raise ValueError("Bitte eine lokale GGUF-Datei angeben.")
             with path.open("rb") as stream:
                 if stream.read(4)!=b"GGUF": raise ValueError("Die Datei enthält kein gültiges GGUF-Modell.")
