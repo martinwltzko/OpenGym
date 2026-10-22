@@ -35,6 +35,10 @@ class MossAdapter:
         from gradio_app import GenerationConfig
         return self.engine.generate(self.model_path, GenerationConfig(**request), progress, preview=preview,owner=owner)
 
+    def generate_staged(self, request, progress, owner):
+        from gradio_app import GenerationConfig
+        return self.engine.generate(self.model_path, GenerationConfig(**request), progress, owner=owner, staged=True)
+
     def unload(self):
         return self.engine.unload()
 

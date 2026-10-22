@@ -52,6 +52,23 @@ class Plugins(unittest.TestCase):
                 archive.writestr('../escape.py','unsafe')
             with self.assertRaises(ValueError):PluginManager.inspect(root/'plugins/bad.zip')
 
+    def test_replacing_zip_keeps_running_assets_and_service_until_disabled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'plugins').mkdir()
+            def package(version):
+                manifest={'id':'example','name':'Example','version':version,'group':'chat','api_version':1,'entry':'backend.py','script':'ui.js'}
+                with zipfile.ZipFile(root/'plugins/example.zip','w') as archive:
+                    archive.writestr('plugin.json',json.dumps(manifest))
+                    archive.writestr('backend.py',f'def create(context): return {version!r}\n')
+                    archive.writestr('ui.js','// '+version)
+            package('1');manager=PluginManager(self.studio(root),root);manager.toggle('example',True)
+            package('2')
+            self.assertEqual(manager.active('example')['service'],'1')
+            self.assertEqual(manager.asset('example','ui.js').read_text(),'// 1')
+            manager.toggle('example',False);manager.toggle('example',True)
+            self.assertEqual(manager.active('example')['service'],'2')
+            self.assertEqual(manager.asset('example','ui.js').read_text(),'// 2')
+
     def test_dialogue_batch_queue_delta_and_structured_zip_keep_flat_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);(root/'plugins').mkdir()

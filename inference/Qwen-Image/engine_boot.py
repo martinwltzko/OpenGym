@@ -3,6 +3,7 @@ import ctypes
 import json
 import os
 import runpy
+import shutil
 import sys
 import threading
 import time
@@ -40,6 +41,9 @@ if __name__ == "__main__":
     os.chdir(engine)
     for folder in ("cache/comfy-temp", "cache/comfy-user", "cache/comfy-output", "custom_nodes"):
         (ROOT / folder).mkdir(parents=True, exist_ok=True)
+    memory_nodes=ROOT/'custom_nodes'/'OpenGymMemory'
+    memory_nodes.mkdir(exist_ok=True)
+    shutil.copyfile(ROOT/'memory_nodes.py',memory_nodes/'__init__.py')
     model_paths=ROOT/'cache/model-paths.yaml'
     model_paths.write_text(json.dumps({'opengym':{'base_path':str(ROOT.parents[1]/'models/Qwen-Image'),
         'diffusion_models':'diffusion_models','text_encoders':'text_encoders','vae':'vae','is_default':True}}),encoding='utf-8')
@@ -50,5 +54,6 @@ if __name__ == "__main__":
                 "--temp-directory", str(ROOT / "cache" / "comfy-temp"),
                 "--user-directory", str(ROOT / "cache" / "comfy-user"),
                 "--disable-auto-launch", "--disable-all-custom-nodes", "--disable-api-nodes",
+                "--whitelist-custom-nodes", "OpenGymMemory",
                 "--preview-method", "latent2rgb", "--preview-size", "512"]
     runpy.run_path(str(engine / "main.py"), run_name="__main__")

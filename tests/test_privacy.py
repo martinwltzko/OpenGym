@@ -210,15 +210,26 @@ class PrivateConversations(unittest.TestCase):
             privacy.studio.plugins=SimpleNamespace(active=lambda name:{'service':roleplay},loaded={'roleplay':{'service':roleplay}})
             identity=roleplay.new({'title':'SYNTHETIC_ROLEPLAY','scenario':'An empty synthetic test room.','images':False})['id'];scope='roleplay:'+identity
             roleplay.chats[identity]['messages']=[{'role':'user','content':'SYNTHETIC_ROLEPLAY','status':'complete'}]
+            portrait=root/'outputs/MOSS/roleplay-reference.png';portrait.parent.mkdir(parents=True,exist_ok=True)
+            Image.new('RGB',(2,2),'green').save(portrait)
+            portrait.with_suffix('.meta').write_text('{"prompt":"SYNTHETIC_ROLEPLAY"}')
+            reference={'id':'c'*32,'type':'image','asset':'MOSS/roleplay-reference.png','status':'complete'}
+            exported=outputs/(reference['id']+'.png');exported.write_bytes(portrait.read_bytes())
+            exported.with_suffix('.meta').write_text(json.dumps({'source':reference['asset']}))
+            roleplay.chats[identity]['setup_assets']=[reference]
+            roleplay.chats[identity]['profile']['characters']=[{'id':'d'*32,'name':'Synthetic figure','description':'SYNTHETIC_ROLEPLAY','reference':reference}]
             roleplay.memories[identity]['summary']='SYNTHETIC_ROLEPLAY';roleplay.save(identity)
             _,config,encoded=credentials(scope,self.rsa);token=viewer.set('one')
             try:
                 privacy.protect(scope,config,encoded,{'name':'Protected fixture'})
                 self.assertTrue(roleplay.path(identity).read_bytes().startswith(MAGIC));self.assertNotIn(b'SYNTHETIC_ROLEPLAY',roleplay.store.path.read_bytes())
+                for file in (portrait,portrait.with_suffix('.meta'),exported,exported.with_suffix('.meta')):
+                    self.assertTrue(file.read_bytes().startswith(MAGIC))
                 privacy.lock(scope);self.assertTrue(roleplay.state({'id':identity})['locked'])
                 self.assertTrue(vault.protected(scope))  # PIN-free deletion is tested separately.
                 privacy.unlock(scope,encoded);self.assertEqual(roleplay.memories[identity]['summary'],'SYNTHETIC_ROLEPLAY')
                 privacy.lock(scope);roleplay.call('delete',{'id':identity});self.assertFalse(roleplay.path(identity).exists());self.assertFalse(vault.protected(scope))
+                self.assertFalse(portrait.exists());self.assertFalse(exported.exists())
             finally:viewer.reset(token)
 
     def test_interrupted_migration_is_reported_and_resumes_after_unlock(self):

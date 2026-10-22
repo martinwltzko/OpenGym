@@ -23,6 +23,10 @@ def wait_for_chat_jobs(worker):
         if worker.is_alive():raise ValueError('Der Auftrag wird noch gestoppt. Bitte das Löschen erneut versuchen.')
 
 
+def chat_media_requests(chat):
+    return [request for message in chat['messages'] for request in message.get('requests',[])]+list(chat.get('setup_assets',[]))
+
+
 class ChatAssets:
     def __init__(self, root, exports, scope):
         self.root=Path(root).resolve();self.outputs=self.root/'outputs';self.exports=Path(exports).resolve()
@@ -49,7 +53,7 @@ class ChatAssets:
         return self.confined(self.outputs/parts[0]/parts[1],self.outputs/parts[0])
 
     def delete(self, chat, jobs=None, job_ids=()):
-        requests=[request for message in chat['messages'] for request in message.get('requests',[])]
+        requests=chat_media_requests(chat)
         tokens={r['id'] for r in requests if isinstance(r.get('id'),str) and re.fullmatch('[0-9a-f]{32}',r['id'])}
         originals=set();files=set()
         with self.groups.store.connect() as db:

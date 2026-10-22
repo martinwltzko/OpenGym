@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.privacy.crypto import MAGIC,private_key,scope_id
 from app.privacy.vault import LOCKED_TITLE
+from app.chat_assets import chat_media_requests
 
 
 class PrivacyService:
@@ -85,19 +86,18 @@ class PrivacyService:
         with groups.store.connect() as db:
             ownership=dict(db.execute('SELECT image,scope FROM gallery_chat_assets'))
             assets.update(asset for asset,owner in ownership.items() if owner==scope)
-        for message in chat['messages']:
-            for request in message.get('requests',[]):
-                if request.get('asset') and ownership.get(request['asset'],scope)==scope:assets.add(request['asset'])
-                token=request.get('id')
-                if isinstance(token,str) and re.fullmatch('[0-9a-f]{32}',token):
-                    paths.update(directory/(token+suffix) for suffix in ('.png','.wav','.meta'))
-                    # Include a cancelled publication that never reached the ownership ledger.
-                    for model in ('MOSS','Qwen-Image','TTS'):
-                        for sidecar in (root/'outputs'/model).glob('*_'+token+'_*.meta'):
-                            self.vault.relative(sidecar)
-                            try:record=json.loads(sidecar.read_text(encoding='utf-8'))
-                            except (OSError,ValueError):continue
-                            if record.get('owner',{}).get('scope')==scope:assets.add(model+'/'+sidecar.with_suffix('.wav' if model=='TTS' else '.png').name)
+        for request in chat_media_requests(chat):
+            if request.get('asset') and ownership.get(request['asset'],scope)==scope:assets.add(request['asset'])
+            token=request.get('id')
+            if isinstance(token,str) and re.fullmatch('[0-9a-f]{32}',token):
+                paths.update(directory/(token+suffix) for suffix in ('.png','.wav','.meta'))
+                # Include a cancelled publication that never reached the ownership ledger.
+                for model in ('MOSS','Qwen-Image','TTS'):
+                    for sidecar in (root/'outputs'/model).glob('*_'+token+'_*.meta'):
+                        self.vault.relative(sidecar)
+                        try:record=json.loads(sidecar.read_text(encoding='utf-8'))
+                        except (OSError,ValueError):continue
+                        if record.get('owner',{}).get('scope')==scope:assets.add(model+'/'+sidecar.with_suffix('.wav' if model=='TTS' else '.png').name)
         for asset in assets:
             parts=str(asset).split('/')
             if len(parts)!=2 or parts[0] not in ('MOSS','Qwen-Image','TTS') or not re.fullmatch(r'[A-Za-z0-9_-]+\.'+('wav' if parts[0]=='TTS' else 'png'),parts[1]):continue
@@ -117,7 +117,7 @@ class PrivacyService:
         return paths,groups
 
     def clear_previews(self,chat):
-        tokens={request['id'] for message in chat['messages'] for request in message.get('requests',[])
+        tokens={request['id'] for request in chat_media_requests(chat)
             if isinstance(request.get('id'),str) and re.fullmatch('[a-f0-9]{32}',request['id'])}
         for relative in ('inference/MOSS/cache/live-previews','inference/MOSS/cache/moss-runs'):
             base=(self.vault.root/relative).resolve()
@@ -179,7 +179,7 @@ class PrivacyService:
             else:service.save(identity)
             self.finish_files(scope,chat,service,directory)
             # Old finished job prompts may contain the conversation's title or first message.
-            identities={r.get('job_id') for m in chat['messages'] for r in m.get('requests',[])}
+            identities={r.get('job_id') for r in chat_media_requests(chat)}
             identities.update(message.get('job_id') for message in chat['messages'])
             previous=self.studio.jobs.state
             if previous.get('prompt') in {chat['title'],*(message['content'] for message in chat['messages'] if message.get('role')=='user')}:

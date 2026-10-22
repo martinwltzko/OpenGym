@@ -33,6 +33,8 @@ for line in sys.stdin:
     previewer = None
     try:
         owner=request.get('owner')
+        staged=request.get('staged') is True
+        if staged and not owner:raise ValueError('Staged images need a conversation owner.')
         if owner:
             from app.chat_assets import ChatAssets
             owner=ChatAssets.owner(owner['scope'],owner['token'])
@@ -46,7 +48,7 @@ for line in sys.stdin:
         runner.output_dir=request_staging
         def progress(value, desc="Working…", **_):
             global previewer
-            if desc == "Encoding prompt" and previewer is None:
+            if not staged and desc == "Encoding prompt" and previewer is None:
                 previewer = MossPreview(runner.pipe, ROOT / "cache" / "live-previews" / request_id,
                     lambda path, step, total, milliseconds: emit(request_id, "preview", path=path,
                         step=step, total=total, milliseconds=round(milliseconds, 2)),
@@ -55,13 +57,17 @@ for line in sys.stdin:
             emit(request_id, "progress", value=value, description=desc)
 
         with contextlib.redirect_stdout(sys.stderr):
+            def staged_publish(images,record):
+                from app.staged_images import stage_images
+                return stage_images(images,record,request_staging,
+                    seal=(lambda raw,mime:vault.seal(scope,raw,mime)) if scope else None)
             def encrypted_publish(images,record):
                 record['preview_token']=request_id
                 pairs=[publish_image(image,'MOSS',record,owner=owner) for image in images]
                 return [pair[0] for pair in pairs],pairs[0][1]
             paths, metadata, message = runner.generate(request["model"], GenerationConfig(**request["config"]), progress,
-                publish=encrypted_publish if scope else None)
-            if scope:
+                publish=staged_publish if staged else encrypted_publish if scope else None)
+            if scope or staged:
                 emit(request_id,'result',images=paths,metadata=metadata,message=message)
                 continue
             folder = Path(metadata).parent.resolve()

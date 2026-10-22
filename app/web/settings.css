@@ -26,3 +26,14 @@
 .queue-batch-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0}.queue-batch-heading>strong{min-width:0;overflow-wrap:anywhere}.queue-batch-heading>span{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
 
 #queue-content:has(.queue-batch-lines) #queue-live-image{height:auto;max-height:min(240px,30dvh);object-fit:contain}
+.plugin-hub .plugin-apps-grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:24px 14px;max-width:800px;padding-top:16px}
+.plugin-hub .plugin-app{align-items:center;text-align:center;gap:12px;padding:12px 6px;background:transparent;border:0;color:var(--text);border-radius:18px;box-shadow:none}
+.plugin-hub .plugin-app:hover{box-shadow:none;transform:translateY(-2px)}
+.plugin-hub .plugin-app .plugin-app-icon{display:grid;place-items:center;width:78px;height:78px;border-radius:22px;background:linear-gradient(145deg,hsl(var(--plugin-hue) 64% 67%),hsl(var(--plugin-hue) 53% 43%));color:white;box-shadow:inset 0 1px 1px #ffffff70,0 7px 18px #00000016;transition:transform .18s,box-shadow .18s}
+.plugin-hub .plugin-app-icon svg{width:34px;height:34px}
+.plugin-hub .plugin-app strong{font-size:13px;line-height:1.35;font-weight:500;overflow-wrap:anywhere;max-width:128px}
+.plugin-filter-tabs{display:flex;gap:4px;width:max-content;max-width:100%;padding:5px;margin-bottom:20px;border:1px solid var(--line);border-radius:15px;background:var(--field-fill)}
+.plugin-filter-tabs a{padding:10px 23px;border-radius:11px;font-size:13px;text-decoration:none;color:var(--muted)}
+.plugin-filter-tabs a.selected{background:var(--surface);box-shadow:0 2px 7px #0000000a;color:var(--accent);font-weight:600}
+.rail .plugins-link{margin-top:17px}
+@media(max-width:640px){.plugin-filter-tabs{display:none}.plugin-hub .plugin-apps-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding:20px 16px;gap:20px 6px}.plugin-hub .plugin-app .plugin-app-icon{width:72px;height:72px;border-radius:21px}.bottom-nav .nav-link svg{padding:3px 8px}.bottom-nav .nav-link{min-width:0}.bottom-nav .nav-link span{font-size:10px}}

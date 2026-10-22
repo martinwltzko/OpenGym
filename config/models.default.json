@@ -174,6 +174,34 @@
         "ram_gb": 4,
         "threads": 4
       }
+    },
+    "rocinante-chat": {
+      "label": "Rocinante X · Kreativ · 12B",
+      "adapter": "app.models.adapters:llama_cpp",
+      "capabilities": [
+        "chat"
+      ],
+      "apps": [
+        "dms"
+      ],
+      "settings": {
+        "manifest_path": "inference/LLM/rocinante-manifest.json",
+        "settings": {
+          "context_size": 8192,
+          "gpu_layers": "auto",
+          "threads": 8,
+          "port": 8195,
+          "chat_template_file": "inference/LLM/templates/rocinante.jinja",
+          "supports_coding": false,
+          "sampling": {
+            "top_k": 40,
+            "top_p": 0.95,
+            "min_p": 0.05,
+            "presence_penalty": 0.0,
+            "repeat_penalty": 1.05
+          }
+        }
+      }
     }
   }
 }

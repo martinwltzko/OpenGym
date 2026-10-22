@@ -1,5 +1,6 @@
 """Small local API bridge; the web UI never imports a second PyTorch runtime."""
 import atexit
+import base64
 import contextlib
 import hashlib
 import json
@@ -69,9 +70,11 @@ class Editor:
     def __init__(self, port=8189, model_files=None):
         self.model_files = model_files
         self.port = port
+        self.log_path=ROOT/'logs'/('engine.log' if port==8189 else f'engine-{port}.log')
         self.base = f"http://127.0.0.1:{port}"
         self.process = None
         self.log = None
+        self.sensitive = False
         self.lock = threading.RLock()
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         atexit.register(self.unload)
@@ -114,7 +117,9 @@ class Editor:
         except (OSError, RuntimeError):
             return False
 
-    def ensure(self, progress):
+    def ensure(self, progress, sensitive=False):
+        if sensitive and not self.sensitive and self.process and self.process.poll() is None:
+            self.unload()
         if self.process and self.process.poll() is None and self.alive():
             return
         if not self.installed():
@@ -127,7 +132,8 @@ class Editor:
         (ROOT / "logs").mkdir(exist_ok=True)
         if self.log:
             self.log.close()
-        self.log = (ROOT / "logs" / "engine.log").open("w", encoding="utf-8")
+        self.sensitive = sensitive
+        self.log = open(os.devnull,"w",encoding='utf-8') if sensitive else self.log_path.open("w", encoding="utf-8")
         self.process = subprocess.Popen([str(candidates[0]), "-s", "-u", str(ROOT / "engine_boot.py"),
                                          str(os.getpid()), str(self.port)], cwd=ROOT,
                                         stdout=self.log, stderr=subprocess.STDOUT,
@@ -153,6 +159,7 @@ class Editor:
                     self.process.kill()
                     self.process.wait(timeout=10)
             self.process = None
+            self.sensitive = False
             if self.log:
                 self.log.close()
                 self.log = None
@@ -200,7 +207,7 @@ class Editor:
             reply = self.request("/prompt", {"prompt": workflow, "client_id": client_id})
             prompt_id = reply["prompt_id"]
             deadline = time.monotonic() + 3600
-            log_path = ROOT / "logs" / "engine.log"
+            log_path = self.log_path
             log_start = log_path.stat().st_size
             preview_step = 0
             while time.monotonic() < deadline:
@@ -278,3 +285,49 @@ class Editor:
             source.unlink()
             progress(1, desc="Image saved")
             return destination, [destination, sidecar], metadata
+
+    def compose(self, images, prompt, resolution, steps, seed, progress, private=False):
+        """Reference composition without plaintext uploads, saved intermediates or previews."""
+        if not 2 <= len(images) <= 10 or not prompt.strip():
+            raise ValueError('Composition needs a scene and one to nine character references.')
+        with self.lock:
+            self.ensure(progress,sensitive=private)
+            # A worker started before the OpenGym memory nodes were introduced must reload.
+            if not self.request('/object_info/OpenGymMemoryImage'):
+                self.unload();self.ensure(progress,sensitive=private)
+            workflow=graph(prompt,list(range(len(images))),int(resolution),int(steps),int(seed),self.model_files)
+            for index,raw in enumerate(images,1):
+                if len(raw)>32_000_000:raise ValueError('Reference image exceeds the size limit.')
+                workflow['load'+str(index)]={'class_type':'OpenGymMemoryImage','inputs':{'data':base64.b64encode(raw).decode('ascii')}}
+            workflow['save']={'class_type':'OpenGymMemoryResult','inputs':{'images':['decode',0]}}
+            try:
+                reply=self.request('/prompt',{'prompt':workflow,'client_id':'opengym-'+uuid.uuid4().hex},timeout=60)
+            except Exception:
+                if private:raise RuntimeError('Die geschützte Figurenkomposition konnte nicht gestartet werden.') from None
+                raise
+            prompt_id=reply['prompt_id'];deadline=time.monotonic()+3600
+            try:
+                while time.monotonic()<deadline:
+                    progress(.1,desc='Figurenreferenzen werden mit Qwen Image eingearbeitet …')
+                    if not self.process or self.process.poll() is not None:
+                        raise RuntimeError('The image composition worker stopped.')
+                    entry=self.request('/history/'+prompt_id,timeout=60).get(prompt_id,{})
+                    status=entry.get('status',{})
+                    if status.get('status_str')=='error':
+                        raise RuntimeError('Character composition failed. See Qwen-Image/logs/engine.log.')
+                    if status.get('completed'):
+                        results=entry.get('outputs',{}).get('save',{}).get('opengym_images',[])
+                        if len(results)!=1 or not isinstance(results[0],str) or len(results[0])>45_000_000:
+                            raise RuntimeError('The composition worker returned no valid image.')
+                        raw=base64.b64decode(results[0],validate=True)
+                        if not raw.startswith(b'\x89PNG\r\n\x1a\n'):raise RuntimeError('Expected a PNG composition.')
+                        return raw,{'model':'Qwen-Image-2.1','seed':int(seed),'steps':int(steps),
+                            'resolution':int(resolution),'prompt':prompt,'reference_count':len(images)-1}
+                    time.sleep(.75)
+                self.cancel();raise RuntimeError('Character composition exceeded one hour.')
+            except Exception:
+                if private:raise RuntimeError('Die geschützte Figurenkomposition wurde gestoppt oder ist fehlgeschlagen.') from None
+                raise
+            finally:
+                try:self.request('/history',{'delete':[prompt_id]})
+                except (OSError,RuntimeError):pass

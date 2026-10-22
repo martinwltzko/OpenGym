@@ -2,15 +2,17 @@
 const pluginUIs=new Map();
 const enabledPluginUIs=new Map();
 const pluginHubs={image:'image-plugins',chat:'chat-plugins','audio-group':'audio-plugins'};
+const pluginFilters=[['image','Bilder','Images'],['chat','Chat','Chat'],['audio-group','Audio','Audio']];
+const pluginCopy=(de,en)=>document.documentElement.lang==='en'?en:de;
 for(const [group,route] of Object.entries(pluginHubs)){
   const hub=document.createElement('section');hub.id='panel-'+route;hub.className='panel plugin-hub';hub.hidden=true;
-  hub.innerHTML=`<div class="plugin-apps-grid" data-plugin-grid="${group}"></div>`;$('#main-content').append(hub);
+  hub.innerHTML=`<nav class="plugin-filter-tabs" aria-label="Plugins">${pluginFilters.map(([id,de,en])=>`<a href="#${pluginHubs[id]}" data-nav="${pluginHubs[id]}" class="${group===id?'selected':''}">${pluginCopy(de,en)}</a>`).join('')}</nav><div class="plugin-apps-grid" data-plugin-grid="${group}"></div>`;$('#main-content').append(hub);
 }
 function renderPluginHubs(){
   for(const [group,route] of Object.entries(pluginHubs)){
     const grid=$(`[data-plugin-grid="${group}"]`),items=[...enabledPluginUIs.values()].filter(p=>p.group===group);
     const signature=JSON.stringify(items);if(grid.dataset.signature===signature)continue;grid.dataset.signature=signature;
-    grid.innerHTML=items.length?items.map(p=>`<button class="plugin-app card" data-plugin-app="${esc(p.id)}"><span class="plugin-app-icon">${icon(group==='audio-group'?'voice':group==='image'?'image':'code')}</span><strong>${esc(p.name)}</strong><span>${esc(p.description)}</span></button>`).join(''):'<div class="empty"><p>Keine Plugins aktiviert.</p><button class="secondary" data-open-plugin-settings>Plugins verwalten</button></div>';
+    grid.innerHTML=items.length?items.map(p=>{const hue=[...p.id].reduce((n,c)=>(n*31+c.charCodeAt(0))%360,0);return `<button class="plugin-app" data-plugin-app="${esc(p.id)}" title="${esc(p.description)}" style="--plugin-hue:${hue}"><span class="plugin-app-icon">${icon(group==='audio-group'?'voice':group==='image'?'image':'chat')}</span><strong>${esc(p.name)}</strong></button>`}).join(''):`<div class="empty"><p>${pluginCopy('Keine Plugins aktiviert.','No plugins enabled.')}</p><button class="secondary" data-open-plugin-settings>${pluginCopy('Plugins verwalten','Manage plugins')}</button></div>`;
     grid.onclick=e=>{const app=e.target.closest('[data-plugin-app]');if(app){const id=app.dataset.pluginApp;if(pluginUIs.has(id))setTab('plugin-'+id);else{pendingPluginRoute='plugin-'+id;syncPluginUIs([...enabledPluginUIs.values()]);toast('Plugin wird geladen …');}}if(e.target.closest('[data-open-plugin-settings]')){$('#settings-dialog').showModal();$('[data-settings-view="plugins"]').click();loadSettings(true);}};
   }
 }
@@ -19,8 +21,8 @@ function updatePluginNavigation(){
   const signature=JSON.stringify([...enabledPluginUIs.keys()].filter(id=>pluginUIs.has(id)));if(signature===pluginNavigationSignature)return;pluginNavigationSignature=signature;
   for(const [id,definition] of pluginUIs){
     const route='plugin-'+id,enabled=enabledPluginUIs.has(id),index=tabs.findIndex(t=>t.id===route);
-    if(enabled&&index<0){const item=enabledPluginUIs.get(id);tabs.push({id:route,title:item.name||definition.title,icon:'voice',group:item.group,hiddenInNavigation:true,navigationId:pluginHubs[item.group]});}
-    if(!enabled&&index>=0){tabs.splice(index,1);$('#panel-'+route).hidden=true;for(const group of Object.keys(S.groupRoutes||{}))if(S.groupRoutes[group]===route)delete S.groupRoutes[group];if(S.tab===route)setTab('voice');}
+    if(enabled&&index<0){const item=enabledPluginUIs.get(id);tabs.push({id:route,title:item.name||definition.title,icon:'grid',group:'plugins',hiddenInNavigation:true,navigationId:pluginHubs[item.group]});}
+    if(!enabled&&index>=0){const hub=tabs[index].navigationId;tabs.splice(index,1);$('#panel-'+route).hidden=true;for(const group of Object.keys(S.groupRoutes||{}))if(S.groupRoutes[group]===route)delete S.groupRoutes[group];if(S.tab===route)setTab(hub||'chat-plugins');}
   }
   renderNavigation();setTab(S.tab);
 }
@@ -86,3 +88,10 @@ renderQueue=function(){
 };
 
 document.addEventListener('opengym:language',()=>{if($('#queue-dialog').open)renderQueue()});
+document.addEventListener('opengym:language',()=>{
+  for(const [group,route] of Object.entries(pluginHubs)){
+    $(`[data-plugin-grid="${group}"]`).dataset.signature='';
+    $('#panel-'+route).querySelectorAll('.plugin-filter-tabs a').forEach((a,index)=>{a.textContent=pluginCopy(pluginFilters[index][1],pluginFilters[index][2])});
+  }
+  renderPluginHubs();
+});

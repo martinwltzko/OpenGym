@@ -34,3 +34,42 @@
 #roleplay-memory pre{font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:12px;background:var(--field-fill)}
 #roleplay-memory .rp-memory-status{font-size:12px;color:var(--muted)}
 @media(max-width:640px){#panel-plugin-roleplay .plugin-back{margin-bottom:16px}#panel-plugin-roleplay .rp-list-state{max-width:70px;font-size:10px}#panel-plugin-roleplay .conversation-row{width:100%;padding:18px 14px}}
+
+#roleplay-setup[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr);width:min(680px,calc(100vw - 28px));height:min(780px,calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));max-height:none;overflow:hidden;padding-bottom:0}
+#roleplay-setup .dialog-heading{margin-bottom:16px}
+.rp-setup-steps{display:flex;gap:8px;padding:4px;margin:0 0 20px;border:1px solid var(--line);border-radius:14px;background:var(--field-fill)}
+.rp-setup-steps span{flex:1;padding:10px;text-align:center;font-size:13px;color:var(--muted);border-radius:10px}
+.rp-setup-steps .active{color:var(--accent);background:var(--surface);font-weight:600;box-shadow:0 2px 6px #0000000a}
+#roleplay-setup form{display:flex;flex-direction:column;min-height:0}
+.rp-setup-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:0 3px 20px}
+#roleplay-setup [data-setup-scene]:not([hidden]){display:grid;gap:18px}
+#roleplay-setup label{display:grid;gap:8px;font-size:13px;color:var(--text);min-width:0}
+#roleplay-setup :is(input:not([type=checkbox]),textarea,select){box-sizing:border-box;width:100%;min-width:0;padding:12px;font:inherit;font-size:16px;line-height:1.5;border:1px solid var(--line);border-radius:12px;background:var(--field-fill);color:var(--text)}
+#roleplay-setup .rp-check{display:flex;align-items:center;gap:10px}
+#roleplay-setup .rp-models>label{margin-top:16px}
+.rp-setup-actions{display:flex;justify-content:flex-end;gap:10px;flex-shrink:0;padding:16px 0 20px;border-top:1px solid var(--line)}
+.rp-setup-actions .primary{margin-left:auto}
+.rp-cast{min-width:0}
+.rp-cast-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.rp-cast-heading h3{margin:0;font-size:17px}
+.rp-cast-heading>span{font-size:12px;color:var(--muted)}
+.rp-cast-list{display:grid;gap:12px}
+.rp-character{min-width:0;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden}
+.rp-character-heading{display:flex;align-items:center;gap:12px;width:100%;border:0;padding:13px 15px;background:transparent;text-align:left;color:var(--text);font:inherit;cursor:pointer}
+.rp-character-heading strong{flex:1;min-width:0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.rp-character-heading>span:last-child{color:var(--muted)}
+.rp-character-avatar{display:grid;place-items:center;flex-shrink:0;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--theme-tint,var(--field-fill));color:var(--accent)}
+.rp-character-avatar img{width:100%;height:100%;object-fit:cover}
+.rp-character-avatar svg{width:21px;height:21px}
+.rp-character-body:not([hidden]){display:grid;gap:16px;padding:0 16px 15px}
+.rp-character-body textarea{resize:vertical;min-height:100px}
+.rp-character-reference{display:flex;gap:16px;align-items:center;min-width:0}
+.rp-reference-picture{flex-shrink:0;padding:0;border:0;background:var(--field-fill);border-radius:13px;overflow:hidden;width:100px;height:126px;cursor:zoom-in}
+.rp-reference-picture img{display:block;width:100%;height:100%;object-fit:contain}
+.rp-reference-actions{display:grid;gap:9px;min-width:0}
+.rp-reference-actions small{font-size:12px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.rp-reference-actions .secondary{display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;padding:10px 13px;min-height:42px}
+.rp-reference-actions svg,.rp-character-add svg{width:17px;height:17px;flex-shrink:0}
+.rp-character-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px}
+.rp-character-remove{color:var(--muted);font-size:12px;justify-self:start}
+@media(max-width:640px){#roleplay-setup[open]{padding:20px 16px 0;border-radius:24px;width:calc(100vw - 20px);height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}.rp-reference-picture{width:84px;height:108px}.rp-character-body:not([hidden]){padding-inline:12px}.rp-reference-actions .secondary{font-size:11px;white-space:normal;text-align:center}.rp-setup-actions .primary{font-size:13px;padding-inline:16px}}

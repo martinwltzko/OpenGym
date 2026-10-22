@@ -1,0 +1,19 @@
+{# Mistral v3 Tekken: system context belongs inside the latest user instruction. #}
+{%- set ns = namespace(system='', last_user=-1) -%}
+{%- for message in messages -%}
+  {%- if message.role == 'system' -%}
+    {%- set ns.system = ns.system + message.content + '\n\n' -%}
+  {%- elif message.role == 'user' -%}
+    {%- set ns.last_user = loop.index0 -%}
+  {%- endif -%}
+{%- endfor -%}
+{{- bos_token -}}
+{%- for message in messages -%}
+  {%- if message.role == 'user' -%}
+    {{- '[INST]' -}}
+    {%- if loop.index0 == ns.last_user -%}{{- ns.system -}}{%- endif -%}
+    {{- message.content + '[/INST]' -}}
+  {%- elif message.role == 'assistant' -%}
+    {{- message.content + eos_token -}}
+  {%- endif -%}
+{%- endfor -%}

@@ -22,13 +22,27 @@ Der PC muss eingeschaltet und das Handy mit Tailscale verbunden bleiben. Falls T
 
 ## Oberfläche
 
-Die Navigation gruppiert **Image** (Erstellen, Bearbeiten), **Chat** (Chats, Coding) und **Audio** (Voice, Music, Sound). Auf dem Handy stehen unten vier Hauptbereiche; die Unterbereiche erscheinen direkt darüber als schwebende Glas-Pille. **Spaces** bündelt die Ausgaben in den Tabs Bilder, Music, Sound Effects und Sprache.
+Die Navigation bietet **Spaces**, **Bilder** (Erstellen, Bearbeiten), **Chat** (Chats, Coding), **Audio** (Stimme, Musik, Soundeffekte) und **Plugins**. Plugins erscheinen als App-Icons in einem Raster; die Filter **Bilder / Chat / Audio** liegen auf dem Desktop darüber und mobil in der schwebenden Glas-Pille über den fünf Hauptbereichen. **Spaces** bündelt die Ausgaben nach Medientyp.
 
 **Gespräche:** Chat und Coding öffnen einen eigenen Bildschirm mit festem Kopf, lesbaren Nachrichten und einer Eingabe am unteren Rand. Nur der Verlauf scrollt. Mobil blenden sich die beiden Navigationsleisten beim Öffnen aus; der Zurück-Pfeil führt zur Gesprächs- bzw. Projektliste und blendet sie wieder ein. Ein Tipp auf den Titel öffnet die Modellwahl und alle vorhandenen Gesprächs- bzw. Projektoptionen. Antwortlänge und Kreativität liegen im Chat-Menü; Projektordner, Dateien und ein neues Coding-Gespräch im Projekt-Menü. Die Ansicht passt sich an die sichtbare Fläche über der Bildschirmtastatur an. Mobil fügt Return einen Zeilenumbruch ein; gesendet wird über den Senden-Button. Am Desktop bleibt Enter zum Senden erhalten.
 
 Die konfigurierte **Kontextgröße** erscheint im Gesprächskopf, unter der Modellwahl und in der Projektliste. Sie folgt dem gewählten Modell; das Rollenspiel zeigt für Erzähl-, Instruct- und Gedächtnis-Modell jeweils das passende Fenster. Bei residenten Hilfsmodellen unterscheiden sich Chat- und Hintergrund-Kontext. Das ist die tatsächlich eingerichtete Token-Grenze, keine Angabe zur momentanen Auslastung oder zum theoretischen Maximum des Modells.
 
-Im Chat-Titelmenü können Bildanfragen aktiviert und ein separates lokales Instruct- und Bildmodell gewählt werden. Ausdrückliche Bildwünsche starten einen Auftrag in der gemeinsamen Queue und erscheinen als Bilder im Gespräch. **Chat → Plugins → Rollenspiel** ergänzt Szenario, Figuren und eine JSON-Erinnerung pro Gespräch; beim Verlassen wird diese durch das gewählte Gedächtnis-Modell komprimiert. Aktivieren unter **Einstellungen → Plugins**. Bilder aus einem Gespräch werden in Spaces automatisch in einer eigenen Gruppe gesammelt; Ausgabeordner bleiben flach. Details: [Plugin-Dokumentation](docs/plugins.md).
+Im Chat-Titelmenü können Bildanfragen aktiviert und ein separates lokales Instruct- und Bildmodell gewählt werden. Ausdrückliche Bildwünsche starten einen Auftrag in der gemeinsamen Queue und erscheinen als Bilder im Gespräch. **Plugins → Chat → Rollenspiel** ergänzt Szenario, Figuren und eine JSON-Erinnerung pro Gespräch; beim Verlassen wird diese durch das gewählte Gedächtnis-Modell komprimiert. Aktivieren unter **Einstellungen → Plugins**. Bilder aus einem Gespräch werden in Spaces automatisch in einer eigenen Gruppe gesammelt; Ausgabeordner bleiben flach. Details: [Plugin-Dokumentation](docs/plugins.md).
+
+**Rollenspiel-Setup:** Zuerst jede Figur einzeln mit Name, Aussehen und Persönlichkeit beschreiben.
+Für jede Figur lässt sich optional ein eigenes Referenzbild erzeugen. Danach folgen die initiale
+Szene und die Modellwahl. Entwürfe werden gespeichert und lassen sich später fortsetzen; Figuren,
+Beschreibungen und Referenzen bleiben im Gesprächsmenü bearbeitbar. Die Figurenbeschreibungen
+bleiben auch nach einer Gedächtniskomprimierung im Kontext.
+
+Bei einer Bildanfrage wählt das Instruct-Modell die sichtbaren Figuren aus dem gespeicherten Cast.
+MOSS erzeugt die Szene; sind fertige Referenzbilder der gewählten Figuren vorhanden, setzt Qwen Image
+deren Identitäten anschließend in die Szene ein. Nur das fertige Bild erscheint im Chat und in Spaces.
+Interne MOSS-Bilder werden danach entfernt; bei PIN-Schutz werden sie vor dem ersten Schreiben
+verschlüsselt. Qwen verarbeitet die Referenzen und seine Zwischenresultate ausschließlich im RAM.
+Bis zu neun Figurenreferenzen werden pro Durchgang verwendet, weitere in folgenden Durchgängen.
+Figurenreferenzen gehören zum Gespräch und werden beim Löschen mit entfernt.
 
 Das Löschen eines normalen Chats oder Rollenspiels entfernt nach einer Bestätigung auch sämtliche
 in diesem Gespräch erzeugten Bilder vom Datenträger, einschließlich Spaces und Chat-Kopien.
@@ -50,7 +64,7 @@ Das mobile Studio-Menü verwendet ein Drei-Punkte-Icon. Ein Benachrichtigungspun
 
 Das Einstellungsfenster behält beim Tabwechsel dieselbe Höhe; längere Inhalte scrollen innerhalb des gewählten Tabs.
 
-**Plugins:** ZIP-Pakete in `plugins/` ablegen und unter **Einstellungen → Plugins** einschalten. Das mitgelieferte `tts-dialogue.zip` ergänzt **Audio → Plugins → Dialogue Batch** für Pixel Crushers CSV / ChatMapper XML, Stimmen je Figur, Variablen, Wiederverwendung vorhandener Takes und ZIP-Export. Die Integration verwendet OpenGyms Modellwahl, Warteschlange und Styling. Neue Installationen aktivieren Plugins erst auf Wunsch. Aufbau und öffentliche Backend-/UI-Schnittstelle: [Plugin-Dokumentation](docs/plugins.md). Die bearbeitbaren Quellen liegen unter `plugins/src/`.
+**Plugins:** ZIP-Pakete in `plugins/` ablegen und unter **Einstellungen → Plugins** einschalten. Das mitgelieferte `tts-dialogue.zip` ergänzt **Plugins → Audio → Dialogue Batch** für Pixel Crushers CSV / ChatMapper XML, Stimmen je Figur, Variablen, Wiederverwendung vorhandener Takes und ZIP-Export. Die Integration verwendet OpenGyms Modellwahl, Warteschlange und Styling. Neue Installationen aktivieren Plugins erst auf Wunsch. Aufbau und öffentliche Backend-/UI-Schnittstelle: [Plugin-Dokumentation](docs/plugins.md). Die bearbeitbaren Quellen liegen unter `plugins/src/`.
 
 Dialogue Batches lassen sich über den Papierkorb nach einmaliger Bestätigung löschen. Laufende oder wartende Batches müssen zuerst gestoppt werden. Gelöscht werden der Batch und seine ausschließlich dafür gespeicherten Importkopien und Exporte; die ursprüngliche CSV/XML-Datei und von anderen Batches verwendete Dateien bleiben erhalten.
 
@@ -91,7 +105,7 @@ Die Energiewerte sind eine Schätzung aus Stichproben, keine Messung des gesamte
 
 ## Aufträge und Speicher
 
-**Rollenspiel-Plugin:** Unter **Einstellungen → Plugins** aktivieren und über **Chat → Plugins → Rollenspiel** öffnen. Jedes Gespräch hat ein eigenes Szenario und getrennte Modelle für Erzählung, Instruct-Anfragen, Gedächtnis und Bilder. Bilder werden auf ausdrückliche Anfrage über die gemeinsame Warteschlange erzeugt und im Gespräch angezeigt. Beim Verlassen des Chats komprimiert ein lokaler Modellauftrag die Erinnerungen in `outputs/plugins/roleplay/<id>.memory.json`; der vollständige Verlauf bleibt in SQLite erhalten. Bei mehreren Geräten wartet die Komprimierung bis zum Schließen auf allen Geräten. Details und Plugin-Schnittstellen: [Plugin-Dokumentation](docs/plugins.md#rollenspiel-und-lokale-modellanfragen).
+**Rollenspiel-Plugin:** Unter **Einstellungen → Plugins** aktivieren und über **Plugins → Chat → Rollenspiel** öffnen. Jedes Gespräch hat ein eigenes Szenario und getrennte Modelle für Erzählung, Instruct-Anfragen, Gedächtnis und Bilder. Bilder werden auf ausdrückliche Anfrage über die gemeinsame Warteschlange erzeugt und im Gespräch angezeigt. Beim Verlassen des Chats komprimiert ein lokaler Modellauftrag die Erinnerungen in `outputs/plugins/roleplay/<id>.memory.json`; der vollständige Verlauf bleibt in SQLite erhalten. Bei mehreren Geräten wartet die Komprimierung bis zum Schließen auf allen Geräten. Details und Plugin-Schnittstellen: [Plugin-Dokumentation](docs/plugins.md#rollenspiel-und-lokale-modellanfragen).
 
 Es läuft genau ein Modellauftrag. Weitere **Bildgenerierungen und Bildbearbeitungen** werden in die gemeinsame Warteschlange aufgenommen und starten der Reihe nach. Die Warteschlange zeigt ab dem ersten Sampling-Schritt das aktuelle Vorschaubild samt Schrittzähler; nach Abschluss bleibt das fertige Bild sichtbar. Alle Geräte sehen denselben Fortschritt, dieselbe Sampling-Vorschau und Warteschlange und können Aufträge stoppen oder entfernen. Beim Beenden von OpenGym werden ungestartete Aufträge verworfen.
 
@@ -104,6 +118,10 @@ Gespeicherte Chats zu öffnen lädt kein großes Chatmodell. Qwen lädt erst bei
 In den Chat-Einstellungen ist **LFM2.5 · Schnell** zusätzlich für kurze Antworten auswählbar. Dafür wird ein eigener GPU-Kontext geladen; der CPU-Helfer bleibt warm. Coding nutzt weiterhin das dafür ausgewählte größere Modell. Gemessen auf Ryzen 7 1700 / RTX 3060: etwa **26 Ausgabe-Token/s CPU**, **261 Ausgabe-Token/s GPU**, rund **1,5 GB RAM** für den CPU-Prozess, jeweils bei kurzem Kontext. GPU-Laden und lange Eingaben benötigen zusätzliche Zeit. Reproduzierbarer, ausdrücklich zu startender Test: `tests/benchmark_fast_text.py`. Die Messung ist keine Geschwindigkeitsgarantie für jeden Prompt.
 
 Das [offizielle LiquidAI-Modell](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct) nennt Mitte 2024 als Wissensstand; es ist kein verifiziert unzensiertes Finetuning. Die Gewichte unterliegen der LFM Open License 1.0. Der Standard für Hilfsaufgaben ist separat unter **Einstellungen → Modelle → Hilfsmodell** konfiguriert. Modellwechsel und automatische Speicherfreigabe lassen den CPU-Helfer geladen; die ausdrücklich bestätigte Aktion **Speicher freigeben**, ein Konfigurationswechsel oder das Beenden von OpenGym geben auch ihn frei. Die nächste Titelanfrage lädt ihn bei Bedarf erneut.
+
+**Kreatives Schreiben:** Rocinante X 12B v1 (Q5_K_M, 8,73 GB) ergänzt Chat und Rollenspiel.
+Das Modell wird beim Senden geladen und bei Inaktivität freigegeben; LFM bleibt der residente Helfer.
+Installation und externe lokale Speicherorte sind in [der LLM-Dokumentation](inference/LLM/README.md#creative-writing) beschrieben.
 
 Als alternative Hilfs- und Kurzchatmodelle stehen **Ministral 3 3B** (2,15 GB), **Gemma 4 E2B QAT** (3,35 GB) und **Qwen3.5 0.8B** (0,56 GB) im Katalog. Installation ändert keine Standards oder App-Auswahl. Es bleibt jeweils nur das ausgewählte Hilfsmodell im CPU-RAM. Die übrigen Modelle werden bei Bedarf geladen. Ihre Chat-Auswahl ist vom Coding-Modell getrennt.
 

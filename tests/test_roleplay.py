@@ -6,6 +6,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock,patch
 
 from app.jobs import StudioJobs
 from app.model_tasks import image_request, asks_for_image, ModelTasks
@@ -33,7 +34,7 @@ class Tasks:
         return 'Mira besitzt einen roten Schlüssel. Das Tor bleibt verschlossen.'
     def release(self,model):pass
     def group_images(self,*args):pass
-    def plan_image(self,model,user,reply,job):return [{'type':'image','prompt':'A small red key in a library'}]
+    def plan_image(self,model,user,reply,job,**kwargs):return [{'type':'image','prompt':'A small red key in a library'}]
     def image(self,model,prompt,job,token,**kwargs):
         self.image_calls.append((model,prompt));return {'url':'/api/media/plugins/roleplay/'+token+'.png','prompt':prompt}
 
@@ -47,7 +48,8 @@ class Roleplays(unittest.TestCase):
         self.context=SimpleNamespace(root=root,data=data,outputs=outputs,models=models,jobs=self.jobs,tasks=self.tasks,
             prepare=lambda engine:None,enabled=lambda:True)
         self.service=module.Roleplay(self.context,start=False)
-        self.identity=self.service.new({'title':'Die Bibliothek','scenario':'Mira bewacht eine Bibliothek.','images':False})['id']
+        self.identity=self.service.new({'title':'Die Bibliothek','scenario':'Mira bewacht eine Bibliothek.','images':False,
+            'characters':[{'id':'b'*32,'name':'Mira','description':'Eine Bibliothekarin mit roten Haaren und grüner Jacke.'}]})['id']
         return self.service
 
     def finish_jobs(self):
@@ -57,6 +59,27 @@ class Roleplays(unittest.TestCase):
             if thread:thread.join(.1)
             if not self.jobs.snapshot()['active']:return
         self.fail('Queued jobs did not finish')
+
+    def test_existing_roleplays_without_cast_keep_editable_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service=self.setup_service(Path(directory))
+            identity=service.new({'title':'Legacy','scenario':'A quiet library.'})['id']
+            service.update({'id':identity,'scenario':'A quiet library.','characters':[],'max_tokens':1024})
+            self.assertEqual(service.get(identity)['profile']['max_tokens'],1024)
+            draft=service.new({'setup_complete':False,'characters':[]})['id']
+            with self.assertRaises(ValueError):
+                service.update({'id':draft,'scenario':'A new scene.','setup_complete':True,'characters':[]})
+
+    def test_memory_save_retries_a_transient_windows_file_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service=self.setup_service(Path(directory));replace=Path.replace;attempts=[]
+            def transient(source,target):
+                attempts.append(source)
+                if len(attempts)==1:raise PermissionError('Synthetic transient lock')
+                return replace(source,target)
+            with patch.object(Path,'replace',new=transient):service.save(self.identity)
+            self.assertEqual(len(attempts),2)
+            self.assertTrue(service.path(self.identity).is_file())
 
     def test_json_created_at_start_and_memory_reused_after_close(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -177,6 +200,58 @@ class Roleplays(unittest.TestCase):
                 state=service.state({'id':identity,'client':'desktop-1234'})
                 self.assertTrue(state['missing']);self.assertIsNone(state['chat'])
                 self.assertTrue(service.close({'id':identity,'client':'phone-123456'})['closed'])
+            finally:gate.set();self.finish_jobs()
+
+    def test_setup_draft_requires_initial_scene_before_chat(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service=self.setup_service(Path(directory))
+            profile=dict(service.chats[self.identity]['profile'],scenario='',setup_complete=False)
+            identity=service.new(profile)['id']
+            with self.assertRaisesRegex(ValueError,'Setup'):service.send({'id':identity,'message':'Hallo'})
+            self.assertFalse(service.state({'id':identity})['chat']['profile']['setup_complete'])
+            service.update(dict(profile,id=identity,scenario='Mira öffnet das Tor.',setup_complete=True))
+            service.send({'id':identity,'message':'Hallo Mira.'});self.finish_jobs()
+            self.assertIn('roten Haaren',self.engine.histories[-1][0]['content'])
+
+    def test_reference_is_persisted_and_client_cannot_replace_its_owned_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service=self.setup_service(Path(directory));identity=self.identity
+            service.reference({'id':identity,'character':'b'*32});self.finish_jobs()
+            chat=service.chats[identity];reference=chat['profile']['characters'][0]['reference']
+            self.assertEqual(reference['status'],'complete');self.assertEqual(len(chat['setup_assets']),1)
+            modified=dict(chat['profile'],id=identity)
+            modified['characters']=[dict(modified['characters'][0],reference={'id':'c'*32,'asset':'MOSS/other-chat.png'})]
+            service.update(modified)
+            self.assertEqual(chat['profile']['characters'][0]['reference']['id'],reference['id'])
+            restored=module.Roleplay(self.context,start=False)
+            self.assertEqual(restored.chats[identity]['profile']['characters'][0]['reference']['url'],reference['url'])
+
+    def test_completed_character_reference_routes_scene_through_composition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service=self.setup_service(Path(directory));identity=self.identity
+            service.reference({'id':identity,'character':'b'*32});self.finish_jobs()
+            profile=dict(service.chats[identity]['profile'],id=identity,images=True)
+            service.update(profile)
+            self.tasks.plan_image=lambda *args,**kwargs:[{'type':'image','prompt':'Mira at the library gate','characters':['b'*32]}]
+            self.tasks.scene=Mock(return_value={'url':'/synthetic-final.png','asset':'Qwen-Image/final.png'})
+            service.send({'id':identity,'message':'Zeig mir ein Bild von Mira.'});self.finish_jobs()
+            self.tasks.scene.assert_called_once()
+            self.assertEqual(self.tasks.scene.call_args.args[3][0]['reference']['status'],'complete')
+            self.assertEqual(service.chats[identity]['messages'][-1]['requests'][0]['url'],'/synthetic-final.png')
+
+    def test_deleting_roleplay_removes_reference_export_and_cancels_queued_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service=self.setup_service(Path(directory));identity=self.identity
+            service.reference({'id':identity,'character':'b'*32});self.finish_jobs()
+            reference=service.chats[identity]['setup_assets'][0]
+            export=self.context.outputs/(reference['id']+'.png');export.write_bytes(b'synthetic portrait')
+            export.with_suffix('.meta').write_text('{}')
+            gate=threading.Event();self.jobs.start('other','unrelated',0,lambda job:gate.wait(2),lambda:None)
+            try:
+                service.reference({'id':identity,'character':'b'*32})
+                service.delete({'id':identity})
+                self.assertFalse(export.exists());self.assertFalse(export.with_suffix('.meta').exists())
+                self.assertEqual(self.jobs.snapshot()['queue'],[]);self.assertFalse(self.jobs.cancelled.is_set())
             finally:gate.set();self.finish_jobs()
 
 

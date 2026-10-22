@@ -11,7 +11,8 @@ from app.chat_store import ChatStore
 from app.chat_voice import dialogue_content,asks_for_voice
 from app.chat_router import ChatRouter,router_settings,release_engines
 from app.model_tasks import IMAGE_QUALITY
-from app.chat_assets import ChatAssets, cancel_chat_jobs, wait_for_chat_jobs
+from app.chat_assets import ChatAssets, cancel_chat_jobs, wait_for_chat_jobs, chat_media_requests
+from app.roleplay_setup import characters,scene_characters,selected_characters
 
 ACTIVE={'queued','running'}
 
@@ -69,7 +70,7 @@ class Roleplay:
             if chat.get('_private_locked'):
                 self.memories[identity]={'through':0,'compaction':{'state':'locked'}}
                 continue
-            requests=[r for m in chat['messages'] for r in m.get('requests',[]) if r.get('url')]
+            requests=[r for r in chat_media_requests(chat) if r.get('url')]
             if requests:context.tasks.group_images('roleplay:'+identity,chat['title'],requests)
             path=self.path(identity)
             self.memories[identity]=json.loads(path.read_text(encoding='utf-8')) if path.is_file() else self.blank(chat)
@@ -77,6 +78,11 @@ class Roleplay:
                 if message.get('status') in ACTIVE|{'streaming','loading'}: message['status']='interrupted'
                 for request in message.get('requests',[]):
                     if request['status'] in ACTIVE: request.update(status='interrupted',error='OpenGym wurde beendet.')
+            for request in chat.get('setup_assets',[]):
+                if request['status'] in ACTIVE:request.update(status='interrupted',error='OpenGym wurde beendet.')
+            for character in chat['profile'].get('characters',[]):
+                reference=character.get('reference')
+                if reference and reference.get('status') in ACTIVE:reference.update(status='interrupted',error='OpenGym wurde beendet.')
             chat['reply_state']='idle'
             memory=self.memories[identity]
             if len(chat['messages'])>memory['through']:
@@ -111,9 +117,15 @@ class Roleplay:
         path=self.path(identity);temporary=path.with_suffix('.tmp')
         raw=json.dumps(self.memories[identity],ensure_ascii=False,indent=2).encode('utf-8')
         if self.privacy and self.privacy.protected('roleplay:'+identity):self.privacy.write(path,'roleplay:'+identity,raw,'application/json')
-        else:temporary.write_bytes(raw);temporary.replace(path)
+        else:
+            temporary.write_bytes(raw)
+            for attempt in range(4):
+                try:temporary.replace(path);break
+                except PermissionError:
+                    if attempt==3:raise
+                    time.sleep(.025*(attempt+1))
 
-    def profile(self,data):
+    def profile(self,data,previous=None):
         models=self.context.models
         defaults=models.snapshot()['defaults']
         result={'scenario':str(data.get('scenario','')).strip(),'player':str(data.get('player','Du')).strip(),
@@ -121,12 +133,18 @@ class Roleplay:
             'instruct_model':data.get('instruct_model') or defaults['orchestration'],
             'memory_model':data.get('memory_model') or defaults['orchestration'],
             'image_model':data.get('image_model') or defaults['text_to_image'],
+            'image_edit_model':data.get('image_edit_model') or defaults.get('image_edit','qwen-image'),
+            'characters':characters(data.get('characters'),(previous or {}).get('characters',[])),
+            'setup_complete':data.get('setup_complete',True) is not False,
             'image_quality':data.get('image_quality','standard'),
             'images':data.get('images',True) is True,'max_tokens':int(data.get('max_tokens',512))}
-        if not 1<=len(result['scenario'])<=2000 or not 1<=len(result['player'])<=80 or result['max_tokens'] not in (512,1024,2048):
+        if not (1 if result['setup_complete'] else 0)<=len(result['scenario'])<=2000 or not 1<=len(result['player'])<=80 or result['max_tokens'] not in (512,1024,2048):
             raise ValueError('Bitte ein Szenario mit 1–2.000 Zeichen und einen Spielernamen angeben.')
+        requires_cast=not previous or previous.get('setup_complete') is False or bool(previous.get('characters'))
+        if requires_cast and result['setup_complete'] and 'characters' in data and not result['characters']:
+            raise ValueError('Bitte zuerst mindestens eine Figur beschreiben.')
         if result['image_quality'] not in IMAGE_QUALITY:raise ValueError('Ungültige Bildqualität.')
-        for key,role in [('model','chat'),('instruct_model','chat'),('memory_model','chat'),('image_model','text_to_image')]:
+        for key,role in [('model','chat'),('instruct_model','chat'),('memory_model','chat'),('image_model','text_to_image'),('image_edit_model','image_edit')]:
             models.spec(role,result[key])
             if key!='image_model' and not models.engine(role,result[key]).installed():
                 raise ValueError('Das gewählte Textmodell ist nicht installiert.')
@@ -139,7 +157,7 @@ class Roleplay:
     def new(self,data):
         profile=self.profile(data);identity=uuid.uuid4().hex;now=time.time()
         title=str(data.get('title','')).strip()[:80] or 'Neues Rollenspiel'
-        chat={'id':identity,'title':title,'model':profile['model'],'profile':profile,
+        chat={'id':identity,'title':title,'model':profile['model'],'profile':profile,'setup_assets':[],
             'created_at':now,'updated_at':now,'messages':[],'reply_state':'idle'}
         with self.lock:
             self.chats[identity]=chat;self.memories[identity]=self.blank(chat);self.save(identity)
@@ -175,6 +193,7 @@ class Roleplay:
                 'private':bool(self.privacy and self.privacy.protected('roleplay:'+row['id'])),'locked':locked(row['id']),
                 **(self.privacy.label('roleplay:'+row['id']) if self.privacy else {}),
                 'voice_contact':None if locked(row['id']) else row['profile'].get('voice_contact'),
+                'setup_complete':True if locked(row['id']) else row['profile'].get('setup_complete',True),
                 'memory_state':'locked' if locked(row['id']) else self.memories[row['id']]['compaction']['state']}
                 for row in sorted(self.chats.values(),key=lambda row:row['updated_at'],reverse=True) if row['id'] not in self.deleting]
             return {'chats':items,'chat':chat,'memory':copy.deepcopy(self.memories.get(identity)) if not is_locked else None,'locked':is_locked,
@@ -202,7 +221,7 @@ class Roleplay:
         with self.context.jobs.lock,self.lock:
             chat=self.get(identity);self.deleting.add(identity)
             job_ids={chat.get('reply_job'),self.memories[identity]['compaction'].get('job_id')}
-            job_ids.update(r.get('job_id') for m in chat['messages'] for r in m.get('requests',[]))
+            job_ids.update(r.get('job_id') for r in chat_media_requests(chat))
             worker=cancel_chat_jobs(self.context.jobs,job_ids)
         try:
             wait_for_chat_jobs(worker)
@@ -216,9 +235,10 @@ class Roleplay:
             with self.lock:self.deleting.discard(identity)
 
     def update(self,data):
-        profile=self.profile(data);identity=data.get('id')
+        identity=data.get('id')
         with self.context.jobs.lock,self.lock:
             chat=self.get(identity)
+            profile=self.profile(data,chat['profile'])
             if chat['reply_state'] in ACTIVE or self.memories[identity]['compaction']['state'] in ACTIVE:
                 raise ValueError('Bitte die laufende Aufgabe zuerst abschließen oder stoppen.')
             chat['profile']=profile;chat['model']=profile['model']
@@ -227,11 +247,48 @@ class Roleplay:
             self.save(identity)
         return {'saved':True}
 
+    def reference(self,data):
+        identity=data.get('id');character_id=data.get('character')
+        with self.context.jobs.lock,self.lock:
+            chat=self.get(identity);profile=copy.deepcopy(chat['profile'])
+            character=next((row for row in profile.get('characters',[]) if row['id']==character_id),None)
+            if not character:raise ValueError('Figur nicht verfügbar. Bitte zuerst ihre Beschreibung speichern.')
+            if character.get('reference',{}).get('status') in ACTIVE:raise ValueError('Für diese Figur wird bereits eine Referenz erzeugt.')
+            token=uuid.uuid4().hex
+            item={'id':token,'type':'image','character':character_id,'status':'queued',
+                'prompt':'Character reference, single character, full body, clear face, plain neutral background, no text, no collage. '+character['name']+': '+character['description']}
+            chat.setdefault('setup_assets',[]).append(item)
+            def change(**values):
+                with self.lock:
+                    item.update(values)
+                    current=next((row for row in chat['profile'].get('characters',[]) if row['id']==character_id),None)
+                    if current and current.get('reference',{}).get('id')==token:current['reference']=copy.deepcopy(item)
+                    self.memories[identity]['profile']=copy.deepcopy(chat['profile']);self.save(identity)
+            for row in chat['profile']['characters']:
+                if row['id']==character_id:row['reference']=copy.deepcopy(item)
+            def work(job):
+                try:
+                    change(status='running')
+                    result=self.context.tasks.image(profile['image_model'],item['prompt'],job,token,
+                        group=('roleplay:'+identity,chat['title']),quality=profile.get('image_quality','standard'))
+                    change(**result,status='complete')
+                except Exception as error:
+                    change(status='cancelled' if job.cancelled.is_set() else 'failed',error=str(error)[:200]);raise
+            def cancelled():change(status='cancelled')
+            try:
+                result=self.context.jobs.submit('Rollenspiel · Figurenreferenz','Geschützter Chat' if self.privacy and self.privacy.protected('roleplay:'+identity) else character['name'],0,work,lambda:None,kind='image',on_cancel=cancelled)
+                item['job_id']=result.get('submission',result)['id'];change()
+                if self.privacy:self.privacy.register_job(item['job_id'],'roleplay:'+identity)
+            except Exception:
+                cancelled();raise
+        return {'queued':True,'reference':copy.deepcopy(item)}
+
     def send(self,data):
         identity=data.get('id');text=str(data.get('message','')).strip()
         if not 1<=len(text)<=4000:raise ValueError('Bitte eine Nachricht mit 1–4.000 Zeichen schreiben.')
         with self.context.jobs.lock,self.lock:
             chat=self.get(identity)
+            if chat['profile'].get('setup_complete') is False:raise ValueError('Bitte zuerst das Figuren- und Szenen-Setup abschließen.')
             if chat['reply_state'] in ACTIVE:raise ValueError('In diesem Gespräch läuft bereits eine Antwort.')
             profile=copy.deepcopy(chat['profile']);engine=self.context.models.engine('chat',profile['model']);used_engines=[engine]
             if not engine.installed():raise ValueError('Erzählmodell ist nicht installiert.')
@@ -251,7 +308,7 @@ class Roleplay:
                         system=('You are the narrator and other characters in a fictional roleplay. Reply in the user\'s language. '
                             'The user controls their own character; do not decide their actions. You have no shell or file tools. '
                             'Image requests are handled separately. Scenario and lasting story memory follow as context data:\n'+
-                            json.dumps({'scenario':profile['scenario'],'player':profile['player'],'memory':memory['summary']},ensure_ascii=False))
+                            json.dumps({'scenario':profile['scenario'],'player':profile['player'],'characters':[{k:c[k] for k in ('id','name','description')} for c in profile.get('characters',[])],'memory':memory['summary']},ensure_ascii=False))
                         if profile.get('voice_enabled'):
                             system+=(" OpenGym CAN send voice notes using Qwen TTS and the selected speaker. A separate planner handles "
                                 "explicit voice-note/read-aloud requests after your reply. Keep voice notes natural and short, at most 30 seconds. Acknowledge them briefly. Do not print tools or deny this ability. "
@@ -275,7 +332,8 @@ class Roleplay:
                     for enabled,planner in [(profile['images'],'plan_image'),(profile.get('voice_enabled'),'plan_voice')]:
                         if not enabled:continue
                         try:
-                            requests=getattr(self.context.tasks,planner)(profile['instruct_model'],text,answer['content'],job)
+                            options={'characters':[{k:c[k] for k in ('id','name','description')} for c in profile.get('characters',[])],'scenario':profile['scenario']} if planner=='plan_image' and profile.get('characters') else {}
+                            requests=getattr(self.context.tasks,planner)(profile['instruct_model'],text,answer['content'],job,**options)
                             if planner=='plan_voice' and answer.get('voice_only') and not requests:raise ValueError('Das Instruct-Modell hat keine Sprachnachricht vorbereitet. Bitte erneut versuchen.')
                             for request in requests:self.queue_image(identity,answer,request_profile,request)
                         except Exception as error:
@@ -315,8 +373,15 @@ class Roleplay:
                 with self.lock:item['status']='running';self.save(identity)
                 group=('roleplay:'+identity,self.chats[identity]['title'])
                 if voice:result=self.context.tasks.voice(profile['voice_model'],profile['voice_contact'],request,job,token,group=group)
-                else:result=self.context.tasks.image(profile['image_model'],request['prompt'],job,token,
-                    group=group,quality=profile.get('image_quality','standard'))
+                else:
+                    with self.lock:cast=copy.deepcopy(self.get(identity)['profile'].get('characters',[]))
+                    references=scene_characters(cast,request)
+                    if references:result=self.context.tasks.scene(profile['image_model'],profile.get('image_edit_model') or self.context.models.spec('image_edit')['id'],request['prompt'],references,job,token,group=group,quality=profile.get('image_quality','standard'))
+                    else:
+                        visual='\n'.join(c['name']+': '+c['description'] for c in selected_characters(cast,request))
+                        prompt=request['prompt']+('\nCharacter appearance:\n'+visual if visual else '')
+                        result=self.context.tasks.image(profile['image_model'],prompt,job,token,
+                            group=group,quality=profile.get('image_quality','standard'))
                 with self.lock:item.update(result,status='complete');self.save(identity)
             except Exception as error:
                 with self.lock:item.update(status='cancelled' if job.cancelled.is_set() else 'failed',error=str(error)[:200]);self.save(identity)
@@ -408,6 +473,11 @@ class Roleplay:
         if action=='close':return self.close(data)
         if action=='send':return self.send(data)
         if action=='update':return self.update(data)
+        if action=='reference':return self.reference(data)
+        if action=='setup':
+            with self.lock:
+                chat=self.get(data.get('id'))
+                return {'id':chat['id'],'title':chat['title'],'profile':copy.deepcopy(chat['profile'])}
         if action=='compact':
             with self.lock:
                 self.get(data.get('id'));self.memories[data['id']]['compaction']['state']='pending'

@@ -3,8 +3,10 @@
 Plugins sind lokale ZIP-Pakete. Ein ZIP wird unter `OpenWeights/plugins/` abgelegt und in
 **Einstellungen → Plugins** aktiviert. Die Erkennung liest nur das Manifest; Python und JavaScript
 werden erst nach Aktivierung geladen. Das Ausschalten entfernt die Navigation und sperrt die
-Plugin-Endpunkte. Je Kategorie Image, Chat und Audio gibt es einen Reiter **Plugins** mit App-Kacheln;
-ein Klick öffnet die jeweilige App, **← Plugins** führt zurück. Umschalten ist im Leerlauf möglich, damit laufende Jobs ihren Besitzer behalten.
+Plugin-Endpunkte. Der eigene Hauptreiter **Plugins** zeigt App-Icons im Raster. Die Filter
+**Bilder / Chat / Audio** wechseln die Kategorie; ein Klick öffnet die jeweilige App,
+**← Plugins** führt zum passenden Filter zurück. Auf dem Handy liegen die Filter über der
+Hauptnavigation. Umschalten ist im Leerlauf möglich, damit laufende Jobs ihren Besitzer behalten.
 Ein Neustart lädt weiterhin aktivierte Plugins bei Bedarf. Persönlicher Plugin-Zustand liegt unter
 `data/plugin-data/<id>/` und wird nicht mit dem Git-Repository verteilt.
 
@@ -125,7 +127,7 @@ Zustand gesperrt. Aufwendige Modellarbeit gehört ausschließlich in die gemeins
 ```
 
 Die App erhält `#plugin-<id>`, der Panel-Knoten `#panel-plugin-<id>`. Die Kategorie wird dem Manifest
-entnommen. Die Kachel erscheint im Plugins-Reiter dieser Kategorie, ohne einen eigenen Haupttab anzulegen.
+entnommen. Die Kachel erscheint unter dem passenden Filter im Hauptreiter **Plugins**.
 
 Die Bridge bietet `api(action, data)`, `upload(formData)`, `download(token)` (Download-URL), `toast(text)`,
 `action(asyncCallback)` (Fehleranzeige), `escape(text)` (HTML-Escaping), `icon(name)` und `navigate(route)`.
@@ -145,7 +147,7 @@ Eingabeschrift mindestens 16 px. OpenGyms Bottom-Navigation und sichere Bildschi
 ## Image Batch
 
 `plugins/image-batch.zip` wird unter **Einstellungen → Plugins** aktiviert. Unter
-**Bilder → Plugins → Image Batch** bis zu 20 Bilder auswählen, ein installiertes lokales
+**Plugins → Bilder → Image Batch** bis zu 20 Bilder auswählen, ein installiertes lokales
 Bearbeitungsmodell und einen gemeinsamen Prompt festlegen. HEIC/HEIF und die übrigen Upload-Formate
 werden wie in Image Edit normalisiert. Jedes Bild erhält **einen eigenen Queue-Auftrag mit genau
 einem Eingabebild**; die Bilder werden nicht als gemeinsame Referenzen interpretiert. Größe,
@@ -169,7 +171,7 @@ Ausgangsbilder und der unabhängige Batch-Auftrag bleiben unverändert.
 
 `plugins/src/tts-dialogue/` enthält die übernommene CSV/XML-Analyse und den Render-Schlüssel des
 vorhandenen Qwen3-TTS-Projekts sowie OpenGym-Backend und Oberfläche. Kein Verweis auf den ursprünglichen
-Projektordner ist zur Laufzeit nötig. Unter **Audio → Plugins → Dialogue Batch**:
+Projektordner ist zur Laufzeit nötig. Unter **Plugins → Audio → Dialogue Batch**:
 
 1. Pixel Crushers Voice-over CSV oder ChatMapper XML importieren.
 2. Je Figur Preset, gespeichertes Klonprofil, beschriebene Stimme oder Stumm auswählen.
@@ -225,10 +227,34 @@ Plugin-CSS explizit gekapselt werden.
 
 ## Rollenspiel und lokale Modellanfragen
 
-`plugins/src/roleplay/` bzw. `plugins/roleplay.zip` bietet unter **Chat → Plugins → Rollenspiel** eine
+`plugins/src/roleplay/` bzw. `plugins/roleplay.zip` bietet unter **Plugins → Chat → Rollenspiel** eine
 Gesprächsliste und eine vollständige Chatansicht. Jedes Gespräch hat eigene Modelle für Erzählung,
 Instruct-Aufgaben, Gedächtnis und Bilder. Die Auswahl ändert keine globalen Standards. Bereits installierte
 Instruct-Modelle wie LFM2.5 werden verwendet; es gibt keinen zusätzlichen Modelldownload.
+
+Neue Rollenspiele durchlaufen zwei Setup-Schritte: zuerst die Figuren, anschließend die erste Szene.
+Jede Figur hat eine eigene Beschreibung und optional ein mit dem gewählten Bildmodell erzeugtes
+Referenzbild. Bis zu 20 Figuren sind möglich. Referenzaufträge werden regulär eingereiht; der Entwurf
+bleibt bis zur vollständigen Szenenbeschreibung gespeichert und kann später fortgesetzt werden.
+Die Figurenbeschreibungen bleiben auch nach einer Gedächtnis-Komprimierung im Erzählkontext.
+
+Das Instruct-Modell ordnet einer angefragten Szene die tatsächlich sichtbaren Figuren-IDs zu.
+Für Figuren mit fertigen Referenzen erzeugt MOSS zunächst eine interne Basisszene. Qwen Image fügt
+anschließend diese Referenzen ein; pro Durchgang werden höchstens neun Figuren plus das Szenenbild
+übergeben. Nur das fertige Gesamtbild wird im Gespräch und in Spaces veröffentlicht. Zwischenbilder
+erscheinen weder in der Galerie noch in der Live-Vorschau. Ohne passende Referenz bleibt es bei der
+direkten Bildgenerierung mit den Figurenbeschreibungen. Referenzen verbessern die Konsistenz, sind
+aber keine Garantie für identische Details in jeder Szene.
+
+`context.tasks.plan_image(..., characters=cast, scenario=text)` ergänzt das validierte Bildschema um
+Figuren-IDs. `context.tasks.scene(image_model, edit_model, prompt, references, job, token, group, quality)`
+führt die zweistufige Generierung innerhalb eines bestehenden Queue-Auftrags aus. Plugin-Aktionen
+`setup` und `reference` lesen einen eigenen Setup-Entwurf bzw. reihen eine Figurenreferenz ein.
+Clientseitige Referenz-Dateipfade werden nicht übernommen. Referenzen und Exporte gehören dem
+Rollenspiel und werden beim Löschen mit entfernt; der PIN-Schutz umfasst auch diese Dateien.
+Bei geschützten Gesprächen werden MOSS-Zwischenbilder vor dem ersten Dateischreibzugriff verschlüsselt.
+Die Qwen-Komposition erhält und liefert Bilder ausschließlich im Arbeitsspeicher; ihr Prozess protokolliert
+dabei keine Bilddaten. Nach Abschluss oder Abbruch werden interne Zwischenbilder entfernt.
 
 Bei der Erstellung entsteht sofort `outputs/plugins/roleplay/<id>.memory.json`. Die Datei enthält
 Szenario, Modellwahl, komprimierte Erinnerungen, Versionszähler, Verarbeitungsgrenze und Status des

@@ -15,6 +15,34 @@ Install from **Settings → Models**. The shared download limiter caps total tra
 
 Sources: [quantized model](https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF), pinned revision `1c69098e9c32db6dc06fc48f1d6cc75ad07da89e`; [llama.cpp b11786](https://github.com/ggml-org/llama.cpp/releases/tag/b11786). `model-manifest.json` records file destinations, sizes and SHA-256 checksums. Licenses remain with the downloaded model and runtime.
 
+## Creative writing
+
+**Rocinante X 12B v1**, Q5_K_M (8,727,634,592 bytes), is a separate, lazy-loaded
+chat and roleplay option. It is not a resident helper or a coding model. The source
+fine-tune was published in January 2026 and targets prose, dialogue and roleplay:
+[model card](https://huggingface.co/TheDrummer/Rocinante-X-12B-v1),
+[quantization](https://huggingface.co/bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF).
+Its base is Apache 2.0; the fine-tune card does not declare a separate license.
+
+The default context is 8,192 tokens with automatic GPU/CPU fitting. A dedicated
+Mistral v3 Tekken template merges system context into the latest user instruction;
+the Qwen template and sampling defaults are not reused. Memory is released through
+the same idle mechanism as other foreground models.
+
+Install with one click in Settings, or place the weights on another local drive:
+
+```powershell
+inference/MOSS/runtime/cpython-3.12.14-windows-x86_64-none/python.exe inference/LLM/install_gguf.py --provider rocinante-chat --directory E:/Models/Rocinante-X-12B --wait
+```
+
+`--wait` queues behind other downloads without using bandwidth. Transfers are
+sequential, resumable and capped at 8 MB/s; the pinned SHA-256 is checked before
+installation is marked complete. External destinations are recorded only in the
+machine-local manifest under `data/model-manifests/`; no E: path is committed.
+Reload the model configuration in Settings if OpenGym was already open when the
+external directory was assigned. Runtimes and source remain under OpenWeights;
+only weights and their documentation go to the chosen model directory.
+
 ## Small models and resident orchestration
 
 LFM2.5 1.2B, Ministral 3 3B, Gemma 4 E2B and Qwen3.5 0.8B use the same private native runtime. Their pinned manifests and installation receipts are separate from the weights. `install-text.ps1 -Manifest <manifest-name>` installs one curated GGUF at a time through the shared 8 MB/s limiter and verifies SHA-256. Settings exposes the same installers as one-click catalog entries.

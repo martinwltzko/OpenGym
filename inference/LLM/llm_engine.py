@@ -86,6 +86,7 @@ class LlmEngine:
         self.process = self.job = self.log = None
         self.settings = json.loads((ROOT / "settings.json").read_text(encoding="utf-8"))
         self.settings.update(settings or {})
+        self.supports_coding=self.settings.get('supports_coding',True)
         self.url = f"http://127.0.0.1:{self.settings['port']}"
         self.http = requests.Session()
         self.http.trust_env = False
@@ -143,6 +144,11 @@ class LlmEngine:
                 "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0",
                 "--jinja", "--chat-template-kwargs", '{"enable_thinking":false}',
                 "--no-webui", "--offline", "--fit", "on", "--fit-target", "1536"]
+        if self.settings.get('chat_template_file'):
+            template = (ROOT.parents[1] / self.settings['chat_template_file']).resolve()
+            if not template.is_file():
+                raise ValueError('The configured chat template is missing.')
+            args.extend(['--chat-template-file', str(template)])
         log_name = "engine" if self.settings['port'] == 8190 else f"engine-{self.settings['port']}"
         self.log = (ROOT / "logs" / f"{log_name}.log").open("w", encoding="utf-8")
         try:

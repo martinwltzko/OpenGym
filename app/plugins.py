@@ -84,7 +84,9 @@ class PluginManager:
             previous=self.loaded.get(identity)
             if previous:
                 if self.studio.settings.preferences.get('plugins',{}).get(identity):
-                    raise ValueError('Plugin wurde aktualisiert. Bitte zuerst ausschalten und danach wieder einschalten.')
+                    # Keep backend and UI on the same running version until an explicit reload.
+                    # Replacing a ZIP must not break existing conversations or asset requests.
+                    return previous
                 shutdown=getattr(previous['service'],'shutdown',None)
                 if shutdown:shutdown()
             directory=self.root/'data/plugin-cache'/identity/digest

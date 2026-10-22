@@ -26,7 +26,7 @@ class ModelRegistry:
             baseline = json.loads((ROOT / "config/models.default.json").read_text(encoding="utf-8"))
             changed = False
             for key, value in baseline['providers'].items():
-                if value.get('adapter') in ('app.models.adapters:resident_text','app.models.adapters:colibri') and key not in self.config['providers']:
+                if (value.get('adapter') in ('app.models.adapters:resident_text','app.models.adapters:colibri') or key == 'rocinante-chat') and key not in self.config['providers']:
                     self.config['providers'][key] = value
                     changed = True
             identity = baseline["defaults"].get("orchestration")

@@ -100,6 +100,8 @@ class Settings:
                 kind=catalog["kind"]
                 if kind == 'fast-llm':
                     command=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/'inference/LLM/install-text.ps1'),'-Manifest',catalog.get('manifest','fast-text-manifest.json')]
+                elif kind == 'curated-llm':
+                    command=[str(python),'-s','-u',str(ROOT/'inference/LLM/install_gguf.py'),'--provider',item['model'],'--wait']
                 elif kind in ('colibri-laya','colibri-runtime'):
                     command=[str(python),'-s','-u',str(ROOT/'inference/Colibri/install.py'),'--target','laya' if kind=='colibri-laya' else 'runtime']
                 elif kind in ("moss","qwen-image","llm","llm-runtime"):

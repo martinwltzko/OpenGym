@@ -1,0 +1,16 @@
+{
+  "repository": "bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF",
+  "revision": "4302599a9fecd0e250c3790d77a38f3bd791fdd4",
+  "model": "Rocinante-X-12B-v1",
+  "display_name": "Rocinante X · Kreativ · 12B",
+  "quantization": "Q5_K_M",
+  "license": "Base: Apache-2.0; fine-tune license not specified",
+  "source": "https://huggingface.co/TheDrummer/Rocinante-X-12B-v1",
+  "receipt": "../../data/model-manifests/rocinante-ready.json",
+  "files": [{
+    "name": "TheDrummer_Rocinante-X-12B-v1-Q5_K_M.gguf",
+    "destination": "../../models/Rocinante-X-12B/TheDrummer_Rocinante-X-12B-v1-Q5_K_M.gguf",
+    "size": 8727634592,
+    "sha256": "84a25f1d1c7eb00adf825702b57b8e0f57f32df0be6355e13fa7b03deebe98e2"
+  }]
+}

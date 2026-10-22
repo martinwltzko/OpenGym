@@ -6,19 +6,20 @@ const tabs = [
   {id:'gallery',title:'Spaces',icon:'home',group:'spaces'},
   {id:'create',title:'Erstellen',icon:'plus',group:'image'},
   {id:'edit',title:'Bearbeiten',icon:'edit',group:'image'},
-  {id:'image-plugins',title:'Plugins',icon:'grid',group:'image'},
   {id:'dms',title:'Chats',icon:'chat',group:'chat'},
   {id:'coding',title:'Coding',icon:'code',group:'chat'},
-  {id:'chat-plugins',title:'Plugins',icon:'grid',group:'chat'},
   {id:'voice',title:'Voice',icon:'voice',group:'audio-group'},
   {id:'music',title:'Music',icon:'audio',group:'audio-group'},
   {id:'sound',title:'Sound',icon:'audio',group:'audio-group'},
-  {id:'audio-plugins',title:'Plugins',icon:'grid',group:'audio-group'}
+  {id:'image-plugins',title:'Bilder',icon:'image',group:'plugins'},
+  {id:'chat-plugins',title:'Chat',icon:'chat',group:'plugins'},
+  {id:'audio-plugins',title:'Audio',icon:'audio',group:'plugins'}
 ];
 const navGroups=[{id:'spaces',title:'Spaces',icon:'home',first:'gallery'},
   {id:'image',title:'Image',icon:'image',first:'create'},
   {id:'chat',title:'Chat',icon:'chat',first:'dms'},
-  {id:'audio-group',title:'Audio',icon:'audio',first:'voice'}];
+  {id:'audio-group',title:'Audio',icon:'audio',first:'voice'},
+  {id:'plugins',title:'Plugins',icon:'grid',first:'chat-plugins'}];
 const S = {tab:'gallery',state:null,items:[],page:1,pages:1,filter:'all',galleryRevision:'',chatRevision:'',resourceTime:0,editImages:[],voiceClips:[],viewer:null,layout:localStorage.getItem('opengym.layout') || 'feed',online:true,conversation:sessionStorage.getItem('opengym.conversation')||null};
 const initialPluginRoute=/^#plugin-[a-z0-9-]+$/.test(location.hash)?location.hash.slice(1):null;
 function showDmList(){$('#dm-list-screen').hidden=false;$('#dm-thread-screen').hidden=true;document.dispatchEvent(new CustomEvent('opengym:thread',{detail:{app:'dms',open:false}}))}
@@ -61,7 +62,7 @@ async function action(fn){try{return await fn()}catch(e){toast(e.message);return
 function setTab(id){
   if(id==='audio')id='sound';if(id==='spaces')id='gallery';
   const group=navGroups.find(g=>g.id===id);
-  if(group)id=S.groupRoutes?.[group.id]||group.first;
+  if(group){id=S.groupRoutes?.[group.id]||group.first;if(group.id==='plugins')id=tabs.find(t=>t.id===id)?.navigationId||id;}
   if(!tabs.some(t=>t.id===id))id='gallery';
   const changed=S.tab!==id;S.tab=id;
   const tab=tabs.find(t=>t.id===id);
@@ -72,7 +73,7 @@ function setTab(id){
     const active=b.dataset.nav===id||b.dataset.nav===tab.group||b.dataset.nav===tab.navigationId;
     b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false');
   });
-  $('#page-title').textContent=tab.title;
+  $('#page-title').textContent=tab.group==='plugins'&&!tab.hiddenInNavigation?'Plugins':tab.title;
   const secondary=$('#section-tabs');
   secondary.hidden=tab.group==='spaces';
   secondary.innerHTML=tabs.filter(t=>t.group===tab.group&&!t.hiddenInNavigation).map(t=>`<a href="#${t.id}" data-nav="${t.id}" class="section-tab ${t.id===id||t.id===tab.navigationId?'active':''}" ${t.id===id||t.id===tab.navigationId?'aria-current="page"':''}>${esc(t.title)}</a>`).join('');
@@ -81,7 +82,7 @@ function setTab(id){
   if(id==='gallery')loadGallery();if(id==='voice')loadVoice();if(id==='dms'&&S.state)renderChat(S.state.chat,true);
   document.dispatchEvent(new CustomEvent('opengym:tab',{detail:id}));
 }
-function renderNavigation(){$('#desktop-nav').innerHTML=navGroups.map(g=>g.id==='spaces'?`<a class="nav-link spaces-link" href="#gallery" data-nav="gallery">${icon('home')}<span>Spaces</span></a>`:`<div class="nav-section"><div class="nav-section-label">${icon(g.icon)}<span>${g.title}</span></div>${tabs.filter(t=>t.group===g.id&&!t.hiddenInNavigation).map(t=>`<a class="nav-link nav-child" href="#${t.id}" data-nav="${t.id}"><span>${esc(t.title)}</span></a>`).join('')}</div>`).join('')}
+function renderNavigation(){$('#desktop-nav').innerHTML=navGroups.map(g=>['spaces','plugins'].includes(g.id)?`<a class="nav-link spaces-link ${g.id==='plugins'?'plugins-link':''}" href="#${g.first}" data-nav="${g.id==='plugins'?'plugins':'gallery'}">${icon(g.icon)}<span>${g.title}</span></a>`:`<div class="nav-section"><div class="nav-section-label">${icon(g.icon)}<span>${g.title}</span></div>${tabs.filter(t=>t.group===g.id&&!t.hiddenInNavigation).map(t=>`<a class="nav-link nav-child" href="#${t.id}" data-nav="${t.id}"><span>${esc(t.title)}</span></a>`).join('')}</div>`).join('')}
 renderNavigation();
 $('#mobile-nav').innerHTML=navGroups.map(g=>`<a class="nav-link" href="#${g.first}" data-nav="${g.id}" aria-label="${g.title}">${icon(g.icon)}<span>${g.title}</span></a>`).join('');
 document.addEventListener('click',e=>{const nav=e.target.closest('[data-nav],[data-tab]');if(nav){e.preventDefault();setTab(nav.dataset.nav||nav.dataset.tab)}const close=e.target.closest('[data-close]');if(close)$('#'+close.dataset.close).close()});
