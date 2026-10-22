@@ -21,9 +21,21 @@ Der Installer lädt sequenziell mit **625.000 Bytes/s (5 Mbit/s)**, setzt `.part
 prüft Dateigrößen sowie die veröffentlichten Prüfsummen. Andere OpenGym-Installer werden über den
 gemeinsamen Download-Slot koordiniert. Vorhandene abweichende fertige Gewichte werden nicht überschrieben.
 
-`--target runtime` installiert nur die Infrastruktur. **DeepSeek wird nicht heruntergeladen, kopiert,
-konvertiert oder verschoben.** Sein externer Download bleibt unabhängig. Die gepinnten Manifeste
+`--target runtime` installiert nur die Infrastruktur. Dieser Installer lädt DeepSeek nicht herunter,
+kopiert, konvertiert oder verschiebt es nicht. Sein externer Download bleibt unabhängig. Die gepinnten Manifeste
 verhindern, dass ein unvollständiger 48-Shard-Download als installiert angezeigt wird.
+
+Ein ausdrücklich gewünschter DeepSeek-Download lässt sich separat fortsetzen:
+
+```powershell
+inference/MOSS/runtime/cpython-3.12.14-windows-x86_64-none/python.exe inference/Colibri/download_deepseek.py --directory E:/Models/DeepSeek-V4-Flash-0731 --rate 8000000
+```
+
+Dieser Aufruf lädt aus der gepinnten Hugging-Face-Revision sequenziell mit maximal **8 MB/s**.
+Vorhandene vollständige Dateien bleiben erhalten; `.part`-Dateien werden fortgesetzt und nach dem
+Download anhand von Größe und SHA-256 geprüft. Vorhandene fertige Dateien werden nur anhand ihrer
+Größe übersprungen. Abweichende Dateien werden nicht gelöscht oder überschrieben. Der Fortschrittsstatus
+liegt unter `data/monitoring/deepseek-transfer.json`; Inferenz wird dadurch nicht gestartet.
 
 ## Modelle und Verhalten
 
