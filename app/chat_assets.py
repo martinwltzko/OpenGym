@@ -70,7 +70,8 @@ class ChatAssets:
         for model in ('MOSS','Qwen-Image'):
             folder=self.outputs/model
             if not folder.exists():continue
-            for sidecar in folder.glob('*.meta'):
+            sidecars={sidecar for token in tokens for sidecar in folder.glob('*_'+token+'_*.meta')}
+            for sidecar in sidecars:
                 self.confined(sidecar,folder)
                 try:record=json.loads(sidecar.read_text(encoding='utf-8'))
                 except (OSError,ValueError):continue

@@ -135,6 +135,7 @@ class ModelRegistry:
         return self.snapshot()
 
     def snapshot(self):
+        from app.models.context import context_limits
         with self.lock:
             providers = []
             for key, value in self.config["providers"].items():
@@ -145,7 +146,8 @@ class ModelRegistry:
                 providers.append({"id": key, "label": value["label"], "capabilities": value["capabilities"],
                     "installed": installed, "custom": bool(value.get("custom")), "transport": "local",
                     "apps": value.get("apps"), "knowledge_cutoff": value.get("knowledge_cutoff"),
-                    "resident": value.get("adapter") == 'app.models.adapters:resident_text'})
+                    "resident": value.get("adapter") == 'app.models.adapters:resident_text',
+                    **(context_limits(self.engines[key]) if key in self.engines and 'chat' in value['capabilities'] else {})})
                 if value.get('adapter')=='app.models.adapters:colibri':
                     try:providers[-1]['colibri']=self.engine(identity=key).status()
                     except (OSError,ValueError,KeyError,RuntimeError):providers[-1]['colibri']={'installed':False,'error':'Colibri-Konfiguration prüfen.'}

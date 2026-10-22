@@ -132,7 +132,7 @@
     }
     sharer.prepare(url);
   }
-  root.OpenGymImageViewer = {open:openImage};
+  root.OpenGymImageViewer = {open:openImage,close:closeViewer};
   shareButton.onclick = () => sharer.share();
   back.onclick = () => closeViewer();
   edit.onclick = () => { const picture = S.viewer; closeViewer(() => useForEdit(picture)); };
@@ -140,6 +140,8 @@
     sharer.cancel();
     image.onload = image.onerror = null;
     image.removeAttribute('src');
+    image.removeAttribute('data-private-source');image.removeAttribute('data-private-scope');
+    document.getElementById('viewer-prompt').textContent='';S.viewer=null;
     document.documentElement.classList.remove('image-viewer-open');
     if (historyKey && history.state?.opengymImage === historyKey) { pendingBack = true; history.back(); }
     else finishClose();

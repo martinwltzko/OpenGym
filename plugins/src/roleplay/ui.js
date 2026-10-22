@@ -30,6 +30,13 @@
       select.innerHTML=options.map(p=>`<option value="${b.escape(p.id)}">${b.escape(p.label)}</option>`).join('');
       const fallback=latest?.models.defaults[key==='instruct_model'||key==='memory_model'?'orchestration':role];
       select.value=options.some(p=>p.id===profile[key])?profile[key]:options.some(p=>p.id===fallback)?fallback:options[0]?.id||'';
+      const showContext=()=>{
+        const provider=options.find(p=>p.id===select.value),tokens=key==='model'?provider?.context_size:provider?.background_context_size||provider?.context_size;
+        let info=select.parentElement.querySelector('.model-context-info');
+        if(!info){info=document.createElement('small');info.className='model-context-info';info.setAttribute('translate','no');select.after(info);}
+        info.textContent=window.OpenGymContext?.label(tokens,en()?'en':'de',true)||'';info.hidden=!tokens;
+      };
+      select.onchange=showContext;showContext();
     }
   }
   function edit(identity=null){
@@ -43,10 +50,12 @@
     form.elements.image_quality.value=profile.image_quality||'standard';
     form.elements.images.checked=profile.images!==false;
     selectors(profile);preferences.querySelector('[data-rp-memory]').hidden=!identity;preferences.querySelector('[data-rp-delete]').hidden=!identity;
+    preferences.querySelector('[data-rp-privacy]').hidden=!identity;
     preferences.showModal();
   }
-  function confirmDelete(identity){
+  async function confirmDelete(identity){
     const chat=latest?.chats.find(c=>c.id===identity);if(!chat)return;
+    if(chat.locked&&!(await window.OpenGymPrivacy.unlock('roleplay:'+identity)))return;
     deleting=identity;
     deleteDialog.querySelector('p').textContent=t(`„${chat.title}“, der Verlauf, das Gedächtnis und alle in diesem Gespräch erzeugten Bilder werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`,
       `“${chat.title}”, its history, memory and every image generated in this conversation will be permanently deleted from disk, including Spaces. This conversation's running tasks will stop.`);
@@ -56,16 +65,26 @@
     if(!current)return;
     const old=current;current=null;messageSignature='';preferences.close();memoryDialog.close();
     b.closeSignal('close',{id:old,client});
+    if(latest?.chat?.private){
+      thread.querySelector('.messages').replaceChildren();thread.querySelector('textarea').value='';
+      preferences.querySelector('form').reset();memoryDialog.querySelector('pre').textContent='';memoryDialog.querySelector('.rp-memory-summary').textContent='';
+      latest.chat=null;latest.memory=null;
+    }
     q('.rp-inbox').hidden=false;
     if(visible)refresh();
   }
   async function open(identity){
+    const selected=latest?.chats.find(chat=>chat.id===identity);
+    if(selected?.locked&&!(await window.OpenGymPrivacy.unlock('roleplay:'+identity)))return;
     if(current&&current!==identity){screen.close();closeCurrent();}
     await b.api('open',{id:identity,client});current=identity;messageSignature='';
     await refresh();q('.rp-inbox').hidden=true;screen.open();
   }
   function render(data){
+    if(data.chat?.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+data.chat.id)){data.locked=true;data.chat=null;data.memory=null;}
+    for(const chat of data.chats)if(chat.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+chat.id)){chat.locked=true;chat.title=t('Geschützter Chat','Protected chat');chat.preview=t('Mit PIN entsperren','Unlock with PIN');chat.memory_state='locked';}
     latest=data;
+    if(data.locked&&current){screen.close();closeCurrent();thread.querySelector('.messages').replaceChildren();thread.querySelector('textarea').value='';preferences.querySelector('form').reset();memoryDialog.querySelector('pre').textContent='';memoryDialog.querySelector('.rp-memory-summary').textContent='';}
     const signature=JSON.stringify(data.chats);
     if(signature!==listSignature){
       listSignature=signature;
@@ -74,7 +93,8 @@
     if(!current||data.chat?.id!==current)return;
     const chat=data.chat,memory=data.memory;
     thread.querySelector('h2').textContent=chat.title;
-    thread.querySelector('.rp-model-name').textContent=data.models.providers.find(p=>p.id===chat.profile.model)?.label||chat.profile.model;
+    const story=data.models.providers.find(p=>p.id===chat.profile.model),context=window.OpenGymContext?.label(story?.context_size,en()?'en':'de');
+    thread.querySelector('.rp-model-name').textContent=(context?context+' · ':'')+(story?.label||chat.profile.model);
     thread.querySelector('[data-rp-memory]').setAttribute('aria-label',w('memory'));
     const messages=thread.querySelector('.messages');
     const msgSignature=JSON.stringify([chat.messages,chat.reply_state,memory.compaction,data.job.preview]);
@@ -133,6 +153,8 @@
       preferences.querySelector('[name="image_model"]').closest('label').after(quality);
       memoryDialog.innerHTML=`<div class="dialog-heading"><h2>${label('memory')}</h2><button class="icon-button" data-rp-dismiss aria-label="${w('close')}">${b.icon('close')}</button></div><div class="thread-preferences-body"><p class="rp-memory-status"></p><div class="rp-memory-summary" translate="no"></div><code class="rp-memory-path" translate="no"></code><details><summary>JSON</summary><pre translate="no"></pre></details><div class="rp-form-actions"><a class="secondary" download>${label('download')}</a><button class="primary" data-rp-compact>${label('compact')}</button></div></div>`;
       const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.dataset.rpDelete='';remove.innerHTML=label('remove');
+      const privacy=document.createElement('button');privacy.type='button';privacy.className='secondary';privacy.dataset.rpPrivacy='';privacy.textContent=t('PIN-Schutz','PIN protection');
+      preferences.querySelector('form').append(privacy);privacy.onclick=()=>{const id=formId;preferences.close();b.action(()=>window.OpenGymPrivacy.manage('roleplay:'+id))};
       preferences.querySelector('form').append(remove);remove.onclick=()=>confirmDelete(formId);
       deleteDialog=document.createElement('dialog');deleteDialog.id='roleplay-delete';deleteDialog.className='sheet confirm-dialog';
       deleteDialog.innerHTML=`<h2>${label('remove')}</h2><p></p><div class="confirm-actions"><button class="secondary" data-rp-cancel-delete>${label('cancel')}</button><button class="danger" data-rp-confirm-delete>${label('remove')}</button></div>`;
@@ -177,6 +199,10 @@
       memoryDialog.querySelector('[data-rp-compact]').onclick=()=>{screen.close();closeCurrent();memoryDialog.close()};
       window.addEventListener('pagehide',()=>{if(current)b.closeSignal('close',{id:current,client})});
       document.addEventListener('opengym:language',language);
+      document.addEventListener('opengym:privacy-change',()=>{listSignature='';messageSignature='';refresh()});
+      document.addEventListener('opengym:privacy-lock',event=>{
+        if(event.detail.scope==='roleplay:'+current){screen.close();closeCurrent();thread.querySelector('.messages').replaceChildren();thread.querySelector('textarea').value='';preferences.querySelector('form').reset();memoryDialog.querySelector('pre').textContent='';memoryDialog.querySelector('.rp-memory-summary').textContent='';latest=null;}
+      });
       document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visible)refresh()});
       setInterval(()=>{if(visible&&!document.hidden)refresh()},1500);
       refresh();

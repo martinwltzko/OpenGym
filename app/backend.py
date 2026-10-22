@@ -42,8 +42,10 @@ def prepare_engine(engine):
     models.unload(except_ids=tuple(key for key, value in models.engines.items() if value is engine))
 
 
+from app.privacy import get_vault
+private_vault=get_vault(ROOT.parents[1])
 chat = ChatService(jobs, release_images, engine=models.binding("chat"),
-    engine_factory=lambda identity: models.engine("chat", identity), prepare_engine=prepare_engine)
+    engine_factory=lambda identity: models.engine("chat", identity), prepare_engine=prepare_engine,privacy=private_vault)
 from app.orchestration import TitleOrchestrator
 orchestration = TitleOrchestrator(models, chat)
 chat.on_reply = orchestration.schedule
@@ -62,6 +64,9 @@ from app.settings import Settings
 settings = Settings(sys.modules[__name__])
 from app.plugins import PluginManager
 plugins = PluginManager(sys.modules[__name__])
+from app.privacy.service import PrivacyService
+privacy=PrivacyService(sys.modules[__name__],private_vault)
+privacy.start()
 from app.chat_requests import ConversationRequests
 chat.requests = ConversationRequests(chat, models, prepare_engine)
 

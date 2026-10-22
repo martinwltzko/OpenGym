@@ -1,0 +1,11 @@
+.privacy-dialog{width:min(540px,calc(100% - 28px));max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain}
+.privacy-dialog form{display:grid;gap:18px;min-width:0}
+.privacy-dialog .dialog-heading{margin:0}.privacy-dialog p{margin:0;line-height:1.55;overflow-wrap:anywhere}
+#privacy-fields{display:grid;gap:16px}#privacy-fields label{display:grid;gap:8px}
+#privacy-fields input{width:100%;font-size:18px;letter-spacing:.08em;box-sizing:border-box}
+.privacy-actions{display:flex;flex-wrap:wrap;gap:10px}.privacy-actions button{min-height:46px;flex:1 1 auto}
+#privacy-error{color:var(--danger,#e87985)}#privacy-busy{display:flex;align-items:center;gap:10px;color:var(--muted)}
+.privacy-dialog [hidden]{display:none!important}.danger-text{color:var(--danger,#e87985)}
+img[data-private-scope][data-private-ready="false"]{object-fit:contain;background:var(--surface-2,#29262f)}
+.private-badge{font-size:11px;opacity:.7;margin-left:6px}
+@media(max-width:760px){.privacy-dialog{padding:22px;max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 28px)}.privacy-actions{flex-direction:column}}

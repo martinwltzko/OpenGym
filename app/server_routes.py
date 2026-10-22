@@ -23,9 +23,10 @@ def home():
 
 @app.get("/assets/<name>")
 def assets(name):
+    if name=='context.js':return send_from_directory(ROOT.parents[1]/'app/web',name,max_age=0)
     if name in ("opengym-logo.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "brand-mark.png", "favicon-32.png"):
         return send_from_directory(ROOT.parents[1] / "app" / "web" / "branding", name, max_age=0)
-    if name not in ("app.css", "features.css", "audio.css", "audio.js", "navigation.css", "spaces.js", "settings.css", "settings.js", "theme.css", "theme.js", "polish.css", "polish.js", "controls.css", "controls.js", "i18n.js", "i18n.css", "energy.js", "energy.css", "thumbnails.js", "thumbnails.css", "viewer.js", "viewer.css", "conversations.js", "conversations.css", "plugins.js", "gallery.css", "gallery.js", "recorder.css", "audio-recorder.js", "recorder.js", "app.js", "chats.js", "coding.js", "project-browser.js", "voices.js", "icon.svg"):
+    if name not in ("privacy.js", "privacy.css", "app.css", "features.css", "audio.css", "audio.js", "navigation.css", "spaces.js", "settings.css", "settings.js", "theme.css", "theme.js", "polish.css", "polish.js", "controls.css", "controls.js", "i18n.js", "i18n.css", "energy.js", "energy.css", "thumbnails.js", "thumbnails.css", "viewer.js", "viewer.css", "conversations.js", "conversations.css", "plugins.js", "gallery.css", "gallery.js", "recorder.css", "audio-recorder.js", "recorder.js", "app.js", "chats.js", "coding.js", "project-browser.js", "voices.js", "icon.svg"):
         abort(404)
     return send_from_directory(ROOT.parents[1] / "app" / "web", name, max_age=0)
 

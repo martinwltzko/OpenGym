@@ -19,12 +19,13 @@ BIAS = [-.0329, -.0718, -.0851]
 
 
 class MossPreview:
-    def __init__(self, pipe, directory, emit):
+    def __init__(self, pipe, directory, emit, encrypt=None):
         self.scheduler = pipe.scheduler
         self.original_step = self.scheduler.step
         self.directory, self.emit = Path(directory), emit
         self.directory.mkdir(parents=True, exist_ok=True)
         self.step = 0
+        self.encrypt=encrypt
 
     def install(self):
         def step(model_output, timestep, sample, *args, **kwargs):
@@ -43,7 +44,11 @@ class MossPreview:
             image.thumbnail((512, 512), Image.Resampling.BILINEAR)
             self.step += 1
             path = self.directory / f"{self.step:04d}.jpg"
-            image.save(path, quality=80)
+            if self.encrypt:
+                import io
+                buffer=io.BytesIO();image.save(buffer,format='JPEG',quality=80)
+                path.write_bytes(self.encrypt(buffer.getvalue()))
+            else:image.save(path, quality=80)
             self.emit(str(path), self.step, len(self.scheduler.timesteps), (time.perf_counter() - started) * 1000)
             return result
         self.scheduler.step = step

@@ -1,1 +1,1 @@
-{"api_version":1,"id":"roleplay","name":"Rollenspiel","version":"1.0.1","description":"Geschichten mit eigenem JSON-Gedächtnis, Instruct-Anfragen und Bildern im Gespräch.","group":"chat","entry":"backend.py","script":"ui.js","style":"ui.css"}
+{"api_version":1,"id":"roleplay","name":"Rollenspiel","version":"1.1.0","description":"Geschichten mit JSON-Gedächtnis, Bildern und optionalem PIN-Schutz pro Gespräch.","group":"chat","entry":"backend.py","script":"ui.js","style":"ui.css"}

@@ -26,11 +26,15 @@ Die Navigation gruppiert **Image** (Erstellen, Bearbeiten), **Chat** (Chats, Cod
 
 **Gespräche:** Chat und Coding öffnen einen eigenen Bildschirm mit festem Kopf, lesbaren Nachrichten und einer Eingabe am unteren Rand. Nur der Verlauf scrollt. Mobil blenden sich die beiden Navigationsleisten beim Öffnen aus; der Zurück-Pfeil führt zur Gesprächs- bzw. Projektliste und blendet sie wieder ein. Ein Tipp auf den Titel öffnet die Modellwahl und alle vorhandenen Gesprächs- bzw. Projektoptionen. Antwortlänge und Kreativität liegen im Chat-Menü; Projektordner, Dateien und ein neues Coding-Gespräch im Projekt-Menü. Die Ansicht passt sich an die sichtbare Fläche über der Bildschirmtastatur an. Mobil fügt Return einen Zeilenumbruch ein; gesendet wird über den Senden-Button. Am Desktop bleibt Enter zum Senden erhalten.
 
+Die konfigurierte **Kontextgröße** erscheint im Gesprächskopf, unter der Modellwahl und in der Projektliste. Sie folgt dem gewählten Modell; das Rollenspiel zeigt für Erzähl-, Instruct- und Gedächtnis-Modell jeweils das passende Fenster. Bei residenten Hilfsmodellen unterscheiden sich Chat- und Hintergrund-Kontext. Das ist die tatsächlich eingerichtete Token-Grenze, keine Angabe zur momentanen Auslastung oder zum theoretischen Maximum des Modells.
+
 Im Chat-Titelmenü können Bildanfragen aktiviert und ein separates lokales Instruct- und Bildmodell gewählt werden. Ausdrückliche Bildwünsche starten einen Auftrag in der gemeinsamen Queue und erscheinen als Bilder im Gespräch. **Chat → Plugins → Rollenspiel** ergänzt Szenario, Figuren und eine JSON-Erinnerung pro Gespräch; beim Verlassen wird diese durch das gewählte Gedächtnis-Modell komprimiert. Aktivieren unter **Einstellungen → Plugins**. Bilder aus einem Gespräch werden in Spaces automatisch in einer eigenen Gruppe gesammelt; Ausgabeordner bleiben flach. Details: [Plugin-Dokumentation](docs/plugins.md).
 
 Das Löschen eines normalen Chats oder Rollenspiels entfernt nach einer Bestätigung auch sämtliche
 in diesem Gespräch erzeugten Bilder vom Datenträger, einschließlich Spaces und Chat-Kopien.
 Bei Rollenspielen wird außerdem das JSON-Gedächtnis gelöscht. Eigene laufende Aufgaben werden gestoppt.
+
+**PIN-Schutz:** Im Titelmenü kann ein einzelner normaler Chat oder ein Rollenspiel samt Bildern geschützt werden. Verlauf, Metadaten, Bilder, Thumbnails und Rollenspiel-Gedächtnis liegen dann verschlüsselt auf dem Datenträger. Die PIN bleibt im Browser; Bilder werden dort entschlüsselt. Jedes Gerät muss selbst entsperren, die Freigabe gilt 15 Minuten und endet beim Neuladen. Für lokale KI-Antworten benötigt der PC den Gesprächsschlüssel vorübergehend im RAM. Das ist keine Zero-Knowledge-Verschlüsselung gegenüber dem Inferenz-PC. Vergessene PINs können nicht wiederhergestellt werden. Details: [Datenschutz und Verschlüsselung](docs/PRIVACY.md).
 
 **Colibri:** Unter **Einstellungen → Modelle** Laya als kleines lokales Entscheidungsmodell installieren
 oder einen vorhandenen DeepSeek-V4-Safetensors-Ordner verknüpfen. Auch externe lokale Laufwerke sind

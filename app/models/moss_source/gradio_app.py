@@ -242,7 +242,7 @@ class ModelRunner:
                 torch.cuda.empty_cache()
         return "Model released. It will load again on the next generation."
 
-    def generate(self, model, config, progress=None):
+    def generate(self, model, config, progress=None, publish=None):
         config.validate()
         model = model_source(model)
         if Path(model).is_dir() and not is_model_bundle(Path(model)):
@@ -302,11 +302,11 @@ class ModelRunner:
                 ) from exc
             report(0, desc="Saving images and parameters")
             folder = self.output_dir / uuid4().hex
-            folder.mkdir(parents=True, exist_ok=True)
+            if publish is None:folder.mkdir(parents=True, exist_ok=True)
             paths = []
             for i, image in enumerate(images):
                 path = folder / f"{i + 1:02d}.png"
-                image.save(path)
+                if publish is None:image.save(path)
                 paths.append(str(path))
             root = Path(model)
             configs = []
@@ -344,6 +344,11 @@ class ModelRunner:
                 "images": [Path(p).name for p in paths],
             }
             metadata = folder / "parameters.json"
+            if publish is not None:
+                # Private chat images are encrypted from RAM, before any file is written.
+                paths,metadata=publish(images,record)
+                report(1,desc="Complete")
+                return paths,metadata,f"Saved {len(images)} image(s) · seed {config.seed} · {record['elapsed_seconds']:.1f}s"
             metadata.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             report(1, desc="Complete")
             return (

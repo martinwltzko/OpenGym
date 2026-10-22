@@ -131,6 +131,7 @@ class PluginContext:
         self.outputs.mkdir(parents=True,exist_ok=True)
         self.models=self.studio.models
         self.jobs=self.studio.jobs
+        self.privacy=getattr(self.studio,'privacy',None)
         from app.model_tasks import ModelTasks
         self.tasks=ModelTasks(self)
     def prepare(self, engine): self.studio.prepare_engine(engine)

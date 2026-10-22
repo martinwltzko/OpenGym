@@ -86,12 +86,13 @@ class ChatAssetDeletion(unittest.TestCase):
             service.conversations[identity]['messages']=[{'role':'assistant','content':'Image','requests':[row]}]
             def late(job):
                 started.set();job.cancelled.wait(2)
-                self.image(root,'late.png',scope,token)
+                with patch.object(output_store,'OUTPUT_ROOT',root/'outputs'):
+                    output_store.publish_image(Image.new('RGB',(2,2)),'MOSS',{},owner=ChatAssets.owner(scope,token))
                 service._changed(identity)
             result=jobs.start('Picture','Owned',0,late,lambda:None)
             row['job_id']=result['id'];started.wait(2)
             service.delete(identity)
-            self.assertFalse((root/'outputs/MOSS/late.png').exists())
+            self.assertEqual(list((root/'outputs/MOSS').glob('*_'+token+'_*')),[])
             self.assertNotIn(identity,service.conversations);self.assertNotIn(identity,service.store.load())
 
     def test_cross_scope_claims_do_not_remove_another_chats_image(self):

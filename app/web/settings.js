@@ -108,6 +108,7 @@ function renderAppModels(data){
     if(select.dataset.signature!==signature){select.dataset.signature=signature;select.innerHTML=options.length?options.map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join(''):'<option value="">Kein Modell installiert</option>';select.value=chosen;}
   }
   updateModelButtons();
+    document.dispatchEvent(new CustomEvent('opengym:models'));
 }
 async function loadSettings(render=false){
   if(MS.loading)return;MS.loading=true;

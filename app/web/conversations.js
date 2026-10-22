@@ -105,7 +105,11 @@
       apps.dms.heading.querySelector('h2').textContent = !title || title === 'New conversation' ? copy('Neues Gespräch','New conversation') : title;
     }
     const selected = document.querySelector('[data-app-model="coding"]')?.selectedOptions[0];
-    if (selected?.value) apps.coding.heading.querySelector('span').textContent = 'OpenCode · ' + selected.textContent;
+    if (selected?.value) {
+      const provider=S.models?.providers.find(p=>p.id===selected.value);
+      const context=root.OpenGymContext?.label(provider?.context_size,document.documentElement.lang);
+      apps.coding.heading.querySelector('span').textContent = (context?context+' · ':'')+'OpenCode · '+selected.textContent;
+    }
   }
   const originalRenderChat = renderChat;
   renderChat = function (chat, force) { originalRenderChat(chat, force); updateLabels(); };

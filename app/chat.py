@@ -16,7 +16,7 @@ SYSTEM = (f"You are {MODEL_NAME}, the local chat assistant in OpenGym. Reply in 
 
 
 class ChatService:
-    def __init__(self, jobs, release_images, root=ROOT, engine=None, engine_factory=None, prepare_engine=None):
+    def __init__(self, jobs, release_images, root=ROOT, engine=None, engine_factory=None, prepare_engine=None,privacy=None):
         self.jobs, self.release_images = jobs, release_images
         self.root = Path(root)
         self.directory = (self.root.parents[1] if self.root == ROOT else self.root) / "outputs" / "Qwen"
@@ -29,7 +29,8 @@ class ChatService:
         self.revision = uuid.uuid4().hex
         self.last_save = 0.0
         database = (self.root.parents[1] / "data" if self.root == ROOT else self.root) / "opengym.sqlite3"
-        self.store = ChatStore(database)
+        self.privacy=privacy
+        self.store = ChatStore(database,privacy=privacy)
         self.conversations = self.store.load()
         self.current = self.store.preference("current")
         self.active_conversation = None
@@ -40,6 +41,7 @@ class ChatService:
         deleted = self.store.deleted()
         for path in self.directory.glob("*.meta"):
             try:
+                if privacy and privacy.scope_for(path):continue
                 conversation = json.loads(path.read_text(encoding="utf-8"))
                 if conversation["id"] != path.stem or path.stem in deleted or conversation.get("temporary"):
                     continue
@@ -88,10 +90,14 @@ class ChatService:
         conversation_id = conversation_id or self.current
         if conversation_id in self.deleting:return
         conversation = self.conversations[conversation_id]
+        if conversation.get('_private_locked'):return
         if conversation.get("temporary"):
             return
         self.store.save(conversation)
-        self._atomic(self.directory / f"{conversation_id}.meta", conversation)
+        scope='chat:'+conversation_id
+        private=bool(self.privacy and self.privacy.protected(scope))
+        if private:self.privacy.write(self.directory/f'{conversation_id}.meta',scope,json.dumps(conversation,ensure_ascii=False).encode(),'application/json')
+        else:self._atomic(self.directory / f"{conversation_id}.meta", conversation)
         parts = [f"# {conversation['title']}\n\nModel: {conversation['model']}\n"]
         for message in conversation["messages"]:
             if message["content"]:
@@ -100,9 +106,11 @@ class ChatService:
                 if message.get("status") in ("cancelled", "interrupted"):
                     parts.append("\n*Reply stopped.*\n")
         document = self.directory / f"{conversation_id}.md"
-        temporary = document.with_suffix(".md.tmp")
-        temporary.write_text("".join(parts), encoding="utf-8")
-        temporary.replace(document)
+        if private:self.privacy.write(document,scope,''.join(parts).encode('utf-8'),'text/markdown')
+        else:
+            temporary = document.with_suffix(".md.tmp")
+            temporary.write_text("".join(parts), encoding="utf-8")
+            temporary.replace(document)
         self._remember_current()
         self.last_save = time.monotonic()
 
@@ -138,6 +146,7 @@ class ChatService:
         from app.chat_assets import ChatAssets, cancel_chat_jobs, wait_for_chat_jobs
         # Admission lock first, matching send(); deletion works while any other job runs.
         with self.jobs.lock, self.lock:
+            if self.privacy:self.privacy.require('chat:'+str(conversation_id))
             if conversation_id not in self.conversations:
                 raise ValueError("Dieses Gespräch wurde bereits gelöscht.")
             if conversation_id in self.deleting:raise ValueError('Dieses Gespräch wird bereits gelöscht.')
@@ -151,7 +160,9 @@ class ChatService:
             with self.jobs.lock,self.lock:
                 project=self.root.parents[1] if self.root==ROOT else self.root
                 ChatAssets(project,self.directory,'chat:'+conversation_id).delete(conversation,self.jobs,job_ids)
-                return self._delete_stopped(conversation_id)
+                result=self._delete_stopped(conversation_id)
+                if self.privacy:self.privacy.forget('chat:'+conversation_id)
+                return result
         finally:
             with self.lock:self.deleting.discard(conversation_id)
 
@@ -178,6 +189,7 @@ class ChatService:
 
     def select(self, conversation_id):
         with self.lock:
+            if self.privacy:self.privacy.require('chat:'+str(conversation_id))
             if conversation_id not in self.conversations:
                 raise ValueError("This conversation is unavailable. Refresh the page.")
             self.current = conversation_id
@@ -187,16 +199,22 @@ class ChatService:
             return self.snapshot(conversation_id)
 
     def snapshot(self, conversation_id=None):
+        from app.models.context import context_limits
         with self.lock:
             conversation_id = conversation_id if conversation_id in self.conversations else self.current
             conversation = self.conversations[conversation_id]
             ordered = sorted(self.conversations.values(), key=lambda item: item["updated_at"], reverse=True)
-            choices = [(item["title"], item["id"]) for item in ordered]
-            conversations = [{"id": item["id"], "title": item["title"], "updated_at": item["updated_at"],
+            def locked(item):return bool(self.privacy and not self.privacy.allowed('chat:'+item['id']))
+            choices = [('Geschützter Chat' if locked(item) else item["title"], item["id"]) for item in ordered]
+            conversations = [{"id": item["id"], "title": 'Geschützter Chat' if locked(item) else item["title"], "updated_at": item["updated_at"],
                 "preview": next((m["content"][:140] for m in reversed(item["messages"]) if m["content"]), "Noch keine Nachrichten"),
-                "messages": len(item["messages"]), "temporary": item.get("temporary", False)} for item in ordered]
+                "messages": len(item["messages"]), "temporary": item.get("temporary", False),
+                "private":bool(self.privacy and self.privacy.protected('chat:'+item['id'])),"locked":locked(item)} for item in ordered]
+            for item in conversations:
+                if item['locked']:item.update(preview='Mit PIN entsperren',messages=0)
             messages = []
-            for message in conversation["messages"]:
+            is_locked=locked(conversation)
+            for message in ([] if is_locked else conversation["messages"]):
                 content = message["content"]
                 if message["role"] == "assistant":
                     status = message.get("status")
@@ -209,18 +227,20 @@ class ChatService:
                     messages.append({"role": message["role"], "content": content,
                         'requests':copy.deepcopy(message.get('requests',[])),'request_error':message.get('request_error','')})
             last = next((message for message in reversed(conversation["messages"]) if message["role"] == "assistant"), {})
-            metrics = last.get("metrics", {})
+            metrics = {} if is_locked else last.get("metrics", {})
             temporary = conversation.get("temporary", False)
             detail = "Temporär · nur im Arbeitsspeicher, bis OpenGym beendet wird." if temporary else "Auf diesem PC gespeichert."
             if metrics.get("tokens_per_second"):
                 detail = f"{metrics['tokens']} tokens · {metrics['tokens_per_second']:.1f} tokens/s · {metrics['seconds']:.1f}s" + (" · temporär" if temporary else "")
-            return {"revision": self.revision+":"+conversation_id, "current": conversation_id, "active_conversation": self.active_conversation,
-                    "conversation_revision": f"{conversation_id}:{conversation['updated_at']}:{len(conversation['messages'])}",
+            return {"revision": self.revision+":"+conversation_id+(':locked' if is_locked else ''), "current": conversation_id, "active_conversation": self.active_conversation,
+                    "conversation_revision": f"{conversation_id}:{conversation['updated_at']}:{0 if is_locked else len(conversation['messages'])}:{is_locked}",
                     "choices": choices, "conversations": conversations,
                     "messages": copy.deepcopy(messages), "detail": detail, "temporary": temporary, "installed": self.engine.installed(),
-                    "export_file": str(self.directory / f"{conversation_id}.md") if conversation["messages"] and not temporary else None,
+                    "export_file": str(self.directory / f"{conversation_id}.md") if conversation["messages"] and not temporary and not is_locked else None,
                     "download_status": self.engine.download_status() if hasattr(self.engine, "download_status") else "",
-                    "requests_profile":self.requests.profile(conversation) if self.requests else None}
+                    "requests_profile":self.requests.profile(conversation) if self.requests and not is_locked else None,
+                    "private":bool(self.privacy and self.privacy.protected('chat:'+conversation_id)),"locked":is_locked,
+                    **context_limits(self.engine)}
 
     def resolve_engine(self, model=None):
         return self.engine_factory(model) if self.engine_factory else self.engine
@@ -240,6 +260,7 @@ class ChatService:
 
         def admitted():
             with self.lock:
+                if self.privacy:self.privacy.require('chat:'+str(conversation_id))
                 if conversation_id not in self.conversations:
                     raise ValueError("This conversation is unavailable. Refresh the page.")
                 if conversation_id in self.deleting:raise ValueError('Dieses Gespräch wird gerade gelöscht.')
@@ -264,6 +285,7 @@ class ChatService:
                     history = [{"role": "system", "content": system}] + [
                         {"role": m["role"], "content": m["content"]} for m in conversation["messages"] if m["content"]]
                     answer = {"role": "assistant", "content": "", "status": "loading", "metrics": {},
+                              "job_id":context.job_id,
                               "model": getattr(engine, "model_name", MODEL_NAME), "provider": model,
                               "settings": {"max_tokens": max_tokens, "temperature": temperature}}
                     conversation["messages"].append(answer)
@@ -298,9 +320,10 @@ class ChatService:
                         self._changed(conversation_id)
                     raise
 
-            prompt = "[Temporärer Chat]" if self.conversations[conversation_id].get("temporary") else text
+            prompt = "[Temporärer Chat]" if self.conversations[conversation_id].get("temporary") else 'Geschützter Chat' if self.privacy and self.privacy.protected('chat:'+conversation_id) else text
             cleanup = getattr(engine, 'release_transient', engine.unload)
             result=self.jobs.start(getattr(engine, "model_name", MODEL_NAME), prompt, 0, work, cleanup, kind="chat")
             self.active_job=result['id']
+            if self.privacy:self.privacy.register_job(result['id'],'chat:'+conversation_id)
             return result
         return self.jobs.when_idle(admitted)

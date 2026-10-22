@@ -44,6 +44,9 @@ class GalleryGroups:
             raise ValueError('Ungültiges Gespräch für die Bildgruppe.')
         if self.kind(self.validate_image(image))!='images':raise ValueError('Bitte ein Bild wählen.')
         title=str(title).strip()[:80] or 'Chat'
+        from app.privacy import get_vault
+        vault=get_vault(self.store.path.parent.parent if self.store.path.parent.name=='data' else self.store.path.parent)
+        if vault.protected(scope):title='Geschützter Chat'
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             if db.execute('SELECT 1 FROM gallery_chat_assets WHERE image=?',(image,)).fetchone():return

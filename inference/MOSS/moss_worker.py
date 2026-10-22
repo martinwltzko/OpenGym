@@ -36,6 +36,9 @@ for line in sys.stdin:
         if owner:
             from app.chat_assets import ChatAssets
             owner=ChatAssets.owner(owner['scope'],owner['token'])
+        from app.privacy import get_vault
+        vault=get_vault(ROOT.parents[1])
+        scope=owner['scope'] if owner and vault.protected(owner['scope']) else None
         request_staging=staging/owner['token'] if owner else staging
         runner.output_dir=request_staging
         def progress(value, desc="Working…", **_):
@@ -43,12 +46,20 @@ for line in sys.stdin:
             if desc == "Encoding prompt" and previewer is None:
                 previewer = MossPreview(runner.pipe, ROOT / "cache" / "live-previews" / request_id,
                     lambda path, step, total, milliseconds: emit(request_id, "preview", path=path,
-                        step=step, total=total, milliseconds=round(milliseconds, 2)))
+                        step=step, total=total, milliseconds=round(milliseconds, 2)),
+                    encrypt=(lambda raw:vault.seal(scope,raw,'image/jpeg')) if scope else None)
                 previewer.install()
             emit(request_id, "progress", value=value, description=desc)
 
         with contextlib.redirect_stdout(sys.stderr):
-            paths, metadata, message = runner.generate(request["model"], GenerationConfig(**request["config"]), progress)
+            def encrypted_publish(images,record):
+                pairs=[publish_image(image,'MOSS',record,owner=owner) for image in images]
+                return [pair[0] for pair in pairs],pairs[0][1]
+            paths, metadata, message = runner.generate(request["model"], GenerationConfig(**request["config"]), progress,
+                publish=encrypted_publish if scope else None)
+            if scope:
+                emit(request_id,'result',images=paths,metadata=metadata,message=message)
+                continue
             folder = Path(metadata).parent.resolve()
             if not folder.is_relative_to(request_staging.resolve()) or any(Path(path).resolve().parent != folder for path in paths):
                 raise RuntimeError("Invalid MOSS output folder.")

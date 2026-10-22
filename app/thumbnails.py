@@ -59,14 +59,18 @@ class ThumbnailStore:
             db.execute('UPDATE asset_thumbnails SET ' + ','.join(key+'=?' for key in values) + ',updated_at=? WHERE asset=?',
                        (*values.values(), time.time(), identity))
 
-    @staticmethod
-    def public(record):
+    def public(self,record):
+        from app.privacy import get_vault
+        scope=get_vault(self.outputs.parent).scope_for(self.directory/record['file']) if record['file'] else None
         return {'status': record['status'], 'job_id': record['job_id'], 'model': record['model'],
                 'error': record['error'], 'origin': 'custom',
-                'url': '/api/thumbnails/'+record['file'] if record['file'] else None}
+                'url': '/api/thumbnails/'+record['file']+('?private='+quote(scope) if scope else '') if record['file'] else None}
 
     def save(self, identity, image_path, *, cover=None, model=None):
+        import io
         from PIL import Image, ImageOps
+        from app.privacy import get_vault
+        vault=get_vault(self.outputs.parent);scope=vault.scope_for(image_path)
         self.asset_path(identity)
         if not self.directory.resolve().is_relative_to(self.outputs.resolve()):
             raise ValueError('Thumbnail-Verzeichnis nicht verfügbar.')
@@ -76,11 +80,15 @@ class ThumbnailStore:
         temporary = destination.with_suffix('.tmp')
         previous = self.records().get(identity, {}).get('file')
         try:
-            with Image.open(image_path) as original:
+            with Image.open(io.BytesIO(vault.read(image_path,background=True)) if scope else image_path) as original:
                 image = ImageOps.exif_transpose(original)
                 image = image.convert('RGBA' if 'A' in image.getbands() else 'RGB')
                 image.thumbnail((512, 512), Image.Resampling.LANCZOS)
-                image.save(temporary, format='WEBP', quality=86, method=4)
+                if scope:
+                    buffer=io.BytesIO();image.save(buffer,format='WEBP',quality=86,method=4)
+                    vault.register_file(destination,scope)
+                    temporary.write_bytes(vault.seal(scope,buffer.getvalue(),'image/webp'))
+                else:image.save(temporary, format='WEBP', quality=86, method=4)
             self.asset_path(identity)  # The asset may have been deleted during inference.
             temporary.replace(destination)
             self.update(identity, file=name, cover=cover, status='ready', error=None, model=model)

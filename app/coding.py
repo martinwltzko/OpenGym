@@ -91,6 +91,7 @@ class CodingService:
         return next(p for p in self.projects() if p["path"] == str(folder))
 
     def snapshot(self, identity=None):
+        from app.models.context import context_limits
         projects = self.projects()
         project = next((p for p in projects if p["id"] == identity), projects[0] if projects else None)
         runs = []
@@ -100,7 +101,7 @@ class CodingService:
                     "SELECT payload FROM coding_runs WHERE project=? ORDER BY created_at DESC LIMIT 30", (project["id"],))][::-1]
         return {"installed": (PACKAGE / "runtime" / "opencode.exe").is_file(),
                 "projects": projects, "current": project["id"] if project else None,
-                "runs": runs, "model": self.chat.engine.model_name}
+                "runs": runs, "model": self.chat.engine.model_name,**context_limits(self.active_engine or self.chat.engine)}
 
     def save(self, run):
         with self.lock, self.store.connect() as db:

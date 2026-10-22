@@ -121,6 +121,10 @@ class ModelTasks:
             from app.chat_assets import ChatAssets
             owner=ChatAssets.owner(group[0],token) if group else None
             generate=getattr(engine,'generate_owned',None) if owner else None
+            from app.privacy import get_vault
+            vault=get_vault(self.context.root)
+            private=bool(owner and vault.protected(owner['scope']))
+            if private and not generate:raise ValueError('Dieses Bildmodell unterstützt noch keine verschlüsselte Chat-Ausgabe.')
             if generate:paths,metadata,message=generate(request,job.report,preview=job.preview,owner=owner)
             else:paths,metadata,message=engine.generate(request,job.report,preview=job.preview)
             source=Path(paths[0]).resolve(); outputs=(self.context.root/'outputs').resolve()
@@ -131,13 +135,15 @@ class ModelTasks:
             target=(self.context.outputs/(token+'.png')).resolve()
             if target.parent!=self.context.outputs.resolve(): raise ValueError('Ungültige Ausgabe-ID.')
             # Keep the model original available in Spaces; the chat owns its export copy.
+            if private:vault.register_file(target,owner['scope'])
             shutil.copyfile(source,target)
             meta={'schema':'opengym.plugin-image.v1','plugin':self.context.id,'model':identity,
                 'prompt':prompt,'seed':request['seed'],'source':source.relative_to(outputs).as_posix(),
                 'parameters':request,'quality':quality}
-            target.with_suffix('.meta').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
+            if private:vault.write(target.with_suffix('.meta'),owner['scope'],json.dumps(meta,ensure_ascii=False).encode('utf-8'),'application/json')
+            else:target.with_suffix('.meta').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
             asset=source.relative_to(outputs).as_posix()
             job.publish(self.context.id, [str(target)], [str(target),str(target.with_suffix('.meta'))],message,request['seed'])
             prefix=getattr(self.context,'media_prefix','/api/media/plugins/'+self.context.id+'/')
-            return {'url':prefix+target.name,'prompt':prompt,'asset':asset}
+            return {'url':prefix+target.name+('?private='+owner['scope'] if private else ''),'prompt':prompt,'asset':asset}
         finally: engine.unload()
