@@ -55,7 +55,7 @@ def settings(data,defaults,models):
         contact(result['voice_contact'])
         if not result['voice_model']:raise ValueError('Bitte ein lokales TTS-Modell wählen.')
         spec=models.spec('speech',result['voice_model'])
-        if spec.get('adapter') not in (None,'qwen_tts'):raise ValueError('Sprachnachrichten verwenden Qwen TTS.')
+        if spec.get('adapter') not in (None,'qwen_tts','app.models.adapters:qwen_tts'):raise ValueError('Sprachnachrichten verwenden Qwen TTS.')
         if not models.engine('speech',result['voice_model']).installed():raise ValueError('Bitte Qwen TTS zuerst installieren.')
     return result
 
@@ -77,6 +77,7 @@ def request_for_contact(identity,script,root):
 
 def dialogue_content(message):
     """Completed spoken words remain part of subsequent dialogue and story memory."""
-    text=message.get('content','')
+    voice_only=message.get('voice_only') or any(r.get('type')=='voice' for r in message.get('requests',[]))
+    text='' if voice_only else message.get('content','')
     notes=[r['text'][:1200] for r in message.get('requests',[]) if r.get('type')=='voice' and r.get('status')=='complete' and isinstance(r.get('text'),str)]
     return text+('\n\n[Spoken voice note]\n'+'\n'.join(notes) if notes else '')

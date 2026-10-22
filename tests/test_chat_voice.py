@@ -49,7 +49,7 @@ class VoiceNotes(unittest.TestCase):
         message={'role':'assistant','content':'Gern.','status':'complete','requests':[
             dict(VOICE,status='complete'),dict(VOICE,status='failed',text='FAILED_NOTE_NOT_SPOKEN')]}
         content=dialogue_content(message)
-        self.assertIn('Guten Morgen.',content);self.assertNotIn('FAILED_NOTE_NOT_SPOKEN',content)
+        self.assertIn('Guten Morgen.',content);self.assertNotIn('Gern.',content);self.assertNotIn('FAILED_NOTE_NOT_SPOKEN',content)
         chunks=list(module.memory_chunks([message],0))
         self.assertIn('Guten Morgen.',chunks[0][0])
 
@@ -68,6 +68,12 @@ class VoiceNotes(unittest.TestCase):
             with wave.open(str(path),'rb') as stream:self.assertEqual(stream.getnframes()/stream.getframerate(),30)
         for text in ['x'*281,' '.join(['a']*46),'語'*101]:
             with self.assertRaises(ValueError):voice_request(json.dumps({'requests':[dict(VOICE,text=text)]}))
+
+    @patch('app.chat_voice.contact',return_value=CONTACT)
+    def test_real_qualified_tts_adapter_can_be_enabled(self,_):
+        models=SimpleNamespace(spec=lambda role,identity:{'adapter':'app.models.adapters:qwen_tts'},engine=lambda *args:SimpleNamespace(installed=lambda:True))
+        result=settings({'voice_enabled':True,'voice_contact':'preset-Ryan'},{'speech':'tts'},models)
+        self.assertTrue(result['voice_enabled'])
 
     def test_explicit_intent_gate(self):
         for text in ['Schick mir eine Sprachnachricht.','Sende ein Sprachmemo, bitte.','Lies mir diesen Satz vor.','Send a voice note, whisper it.',"Send a voice note, but don't speak too loudly.",'Please read this out loud.']:
@@ -122,6 +128,7 @@ class VoiceNotes(unittest.TestCase):
             requests.tasks=SimpleNamespace(plan_voice=lambda *args:[])
             chat.send('Schick mir eine Sprachnachricht.',identity);finish(chat.jobs)
             self.assertIn('CAN send local voice notes',histories[0][0]['content'])
+            snapshot=chat.snapshot(identity)['messages'][-1];self.assertTrue(snapshot['voice_only']);self.assertIn('keine Sprachnachricht vorbereitet',snapshot['request_error'])
             requests.tasks=SimpleNamespace(voice=lambda *args,**kwargs:self.fail('Deleted voice must not run'))
             gate=threading.Event();chat.jobs.start('test','busy',0,lambda job:gate.wait(2),lambda:None)
             requests.enqueue(identity,chat.conversations[identity]['messages'][-1],requests.profile(chat.conversations[identity]),VOICE)
@@ -200,6 +207,7 @@ class VoiceNotes(unittest.TestCase):
             fixture.tasks.voice=lambda model,contact,request,job,token,**kw:(calls.append(contact) or {'url':'/test.wav'})
             service.send({'id':identity,'message':'Schick mir eine Sprachnachricht.'});fixture.finish_jobs()
             self.assertEqual(calls,['preset-Ryan']);self.assertEqual(service.chats[identity]['messages'][-1]['requests'][0]['status'],'complete')
+            self.assertTrue(service.chats[identity]['messages'][-1]['voice_only'])
             self.assertIn('CAN send voice notes',fixture.engine.histories[0][0]['content'])
 
 if __name__=='__main__':unittest.main()

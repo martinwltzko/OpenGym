@@ -8,7 +8,8 @@ import time
 import uuid
 
 from app.chat_store import ChatStore
-from app.chat_voice import dialogue_content
+from app.chat_voice import dialogue_content,asks_for_voice
+from app.chat_router import ChatRouter,router_settings,release_engines
 from app.model_tasks import IMAGE_QUALITY
 from app.chat_assets import ChatAssets, cancel_chat_jobs, wait_for_chat_jobs
 
@@ -132,7 +133,7 @@ class Roleplay:
         if result['images'] and not models.engine('text_to_image',result['image_model']).installed():
             raise ValueError('Bitte ein installiertes Bildmodell wählen oder Bilder ausschalten.')
         from app.chat_voice import settings as voice_settings
-        result.update(voice_settings(data,defaults,models))
+        result.update(voice_settings(data,defaults,models));result.update(router_settings(data,models))
         return result
 
     def new(self,data):
@@ -232,10 +233,10 @@ class Roleplay:
         with self.context.jobs.lock,self.lock:
             chat=self.get(identity)
             if chat['reply_state'] in ACTIVE:raise ValueError('In diesem Gespräch läuft bereits eine Antwort.')
-            profile=copy.deepcopy(chat['profile']);engine=self.context.models.engine('chat',profile['model'])
+            profile=copy.deepcopy(chat['profile']);engine=self.context.models.engine('chat',profile['model']);used_engines=[engine]
             if not engine.installed():raise ValueError('Erzählmodell ist nicht installiert.')
             chat['messages'].append({'role':'user','content':text,'status':'complete'})
-            answer={'id':uuid.uuid4().hex,'role':'assistant','content':'','status':'queued','requests':[]}
+            answer={'id':uuid.uuid4().hex,'role':'assistant','content':'','status':'queued','requests':[],'voice_only':bool(profile.get('voice_enabled') and asks_for_voice(text))}
             chat['messages'].append(answer);chat['reply_state']='queued';chat['updated_at']=time.time();self.save(identity)
 
             def cancelled():
@@ -257,7 +258,12 @@ class Roleplay:
                                 "The user's delivery instructions take priority; otherwise choose a suitable delivery for the character.")
                         history=[{'role':'system','content':system}]+[
                             {'role':m['role'],'content':dialogue_content(m)} for m in chat['messages'][memory['through']:] if dialogue_content(m)]
-                    self.context.prepare(engine)
+                    reply_engine=engine;request_profile=profile
+                    if profile.get('router_enabled'):
+                        route=ChatRouter(self.context.models,self.context.prepare).select(text,profile,profile['model'],job)
+                        reply_engine=self.context.models.engine('chat',route['chat_model']);used_engines.append(reply_engine);request_profile=route['profile']
+                        with self.lock:answer['routing']=route['choices']
+                    self.context.prepare(reply_engine)
                     last=[0.0]
                     def update(content,stats):
                         job.check()
@@ -265,12 +271,13 @@ class Roleplay:
                             answer.update(content=content,status=stats['status'])
                             if stats['status']=='complete' or time.monotonic()-last[0]>.6:
                                 self.save(identity);last[0]=time.monotonic()
-                    engine.generate(history,profile['max_tokens'],.7,job,update)
+                    reply_engine.generate(history,profile['max_tokens'],.7,job,update)
                     for enabled,planner in [(profile['images'],'plan_image'),(profile.get('voice_enabled'),'plan_voice')]:
                         if not enabled:continue
                         try:
                             requests=getattr(self.context.tasks,planner)(profile['instruct_model'],text,answer['content'],job)
-                            for request in requests:self.queue_image(identity,answer,profile,request)
+                            if planner=='plan_voice' and answer.get('voice_only') and not requests:raise ValueError('Das Instruct-Modell hat keine Sprachnachricht vorbereitet. Bitte erneut versuchen.')
+                            for request in requests:self.queue_image(identity,answer,request_profile,request)
                         except Exception as error:
                             job.check()
                             with self.lock:answer['request_error']=str(error)[:200]
@@ -284,7 +291,7 @@ class Roleplay:
 
             try:
                 result=self.context.jobs.submit('Rollenspiel','Geschützter Chat' if self.privacy and self.privacy.protected('roleplay:'+identity) else chat['title'],0,work,
-                    getattr(engine,'release_transient',engine.unload),kind='chat',on_cancel=cancelled)
+                    lambda:release_engines(used_engines),kind='chat',on_cancel=cancelled)
                 chat['reply_job']=result.get('submission',result)['id'];self.save(identity)
                 if self.privacy:self.privacy.register_job(chat['reply_job'],'roleplay:'+identity)
             except Exception:

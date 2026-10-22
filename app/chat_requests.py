@@ -5,11 +5,13 @@ from types import SimpleNamespace
 
 from app.model_tasks import ModelTasks, IMAGE_QUALITY
 from app.chat_voice import settings as voice_settings
+from app.chat_router import ChatRouter,router_settings
 
 
 class ConversationRequests:
     def __init__(self, chat, models, prepare):
         self.chat,self.models=chat,models
+        self.router=ChatRouter(models,prepare)
         self.tasks=ModelTasks(SimpleNamespace(id='chat',root=chat.directory.parent.parent,outputs=chat.directory,
             media_prefix='/api/media/Qwen/',models=models,prepare=prepare))
         for identity,conversation in chat.conversations.items():
@@ -22,6 +24,7 @@ class ConversationRequests:
             'enabled':False,'instruct_model':defaults['orchestration'],'image_model':defaults['text_to_image']}))
         profile.setdefault('image_quality','standard')
         profile.setdefault('voice_enabled',False);profile.setdefault('voice_contact',None);profile.setdefault('voice_model',defaults.get('speech'))
+        profile.setdefault('router_enabled',False);profile.setdefault('router_model','laya-colibri')
         return profile
 
     def configure(self, identity, data):
@@ -34,6 +37,7 @@ class ConversationRequests:
             profile={'enabled':data.get('enabled') is True,'instruct_model':data.get('instruct_model'),
                 'image_model':data.get('image_model'),'image_quality':data.get('image_quality','standard')}
             profile.update(voice_settings(data,self.models.snapshot()['defaults'],self.models))
+            profile.update(router_settings(data,self.models))
             if profile['image_quality'] not in IMAGE_QUALITY:raise ValueError('Ungültige Bildqualität.')
             for key,role in [('instruct_model','chat'),('image_model','text_to_image')]:
                 if not profile[key]:raise ValueError('Bitte ein lokales Modell wählen.')
@@ -45,15 +49,16 @@ class ConversationRequests:
             conversation['requests_profile']=profile;self.chat._changed(identity)
             return self.chat.snapshot(identity)
 
-    def after_reply(self, identity, user, answer, job):
+    def after_reply(self, identity, user, answer, job, routed_profile=None):
         with self.chat.lock:
             conversation=self.chat.conversations.get(identity)
             if not conversation or conversation.get('temporary') or identity in self.chat.deleting:return
-            profile=self.profile(conversation)
+            profile=copy.deepcopy(routed_profile) if routed_profile is not None else self.profile(conversation)
         for enabled,planner in [(profile['enabled'],'plan_image'),(profile.get('voice_enabled'),'plan_voice')]:
             if not enabled:continue
             try:
                 requests=getattr(self.tasks,planner)(profile['instruct_model'],user,answer['content'],job)
+                if planner=='plan_voice' and answer.get('voice_only') and not requests:raise ValueError('Das Instruct-Modell hat keine Sprachnachricht vorbereitet. Bitte erneut versuchen.')
                 for request in requests:self.enqueue(identity,answer,profile,request)
             except Exception as error:
                 job.check()

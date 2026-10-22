@@ -7,17 +7,17 @@ const vm = require('node:vm');
 function harness(fail = false) {
   const elements = new Map();
   const element = id => {
-    if (!elements.has(id)) elements.set(id, {value:'',checked:false,disabled:false,innerHTML:'',append(){},querySelector(){return {insertAdjacentHTML(){}}},addEventListener(type, callback){this[type]=callback;}});
+    if (!elements.has(id)) elements.set(id, {value:'',checked:false,disabled:false,innerHTML:'',append(){},setAttribute(){},querySelector(){return {insertAdjacentHTML(){}}},addEventListener(type, callback){this[type]=callback;}});
     return elements.get(id);
   };
   const profile = {enabled:false,instruct_model:'helper',image_model:'image',image_quality:'standard'};
   const S = {state:{chat:{current:'first',temporary:false,requests_profile:profile}},models:{providers:[{id:'helper',label:'Helper',installed:true,capabilities:['chat']}]}};
-  const context = {OpenGymChatVoice:{fields:()=>'',populate(){}},$:element,S,document:{createElement:()=>element('request-settings')},esc:v=>v,
+  const context = {setTimeout:()=>0,clearTimeout(){},OpenGymChatVoice:{fields:()=>'',populate(){}},$:element,S,document:{createElement:()=>element('request-settings')},esc:v=>v,
     action:fn=>fn(),toast(){},api:async (_route,data)=>{if(fail)throw new Error('Save failed');S.state.chat.requests_profile={...data};},poll:async()=>{}};
   const source = fs.readFileSync('app/web/chats.js','utf8');
   const start = source.indexOf('const chatRequestSettings=');
   const end = source.indexOf('\nrenderChat = function',start);
-  vm.runInNewContext(source.slice(start,end)+'\nglobalThis.render=renderChatRequests;',context);
+  vm.runInNewContext(source.slice(start,end)+'\nglobalThis.render=renderChatRequests;globalThis.flush=flushChatRequests;',context);
   context.render(S.state.chat);
   return {context,element,S};
 }
@@ -46,4 +46,10 @@ test('save commits the draft and failed save preserves it',async()=>{
     assert.equal(element('#chat-requests-save').disabled,false);
     if(!fail)assert.equal(S.state.chat.requests_profile.enabled,true);
   }
+});
+
+test('voice permission and speaker are persisted before the next send',async()=>{
+  const {context,element,S}=harness();
+  element('#chat-voice-enabled').checked=true;element('#chat-voice-contact').value='preset-Ryan';element('#chat-voice-model').value='tts';element('request-settings').change();
+  await context.flush();assert.equal(S.state.chat.requests_profile.voice_enabled,true);assert.equal(S.state.chat.requests_profile.voice_contact,'preset-Ryan');
 });

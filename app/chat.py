@@ -9,7 +9,8 @@ from pathlib import Path
 
 from llm_engine import LlmEngine, MODEL_NAME, ROOT
 from app.chat_store import ChatStore
-from app.chat_voice import dialogue_content
+from app.chat_voice import dialogue_content,asks_for_voice
+from app.chat_router import release_engines
 
 SYSTEM = (f"You are {MODEL_NAME}, the local chat assistant in OpenGym. Reply in the user's language. "
           "OpenGym offers MOSS image generation, Qwen image editing, and a shared image gallery in other tabs. "
@@ -230,9 +231,10 @@ class ChatService:
                                    "cancelled": "Reply stopped.", "interrupted": "Reply interrupted when OpenGym closed."}.get(status, "")
                     elif status in ("cancelled", "interrupted"):
                         content += "\n\n*Reply stopped.*"
-                if content:
+                if content or message.get("voice_only") or message.get("requests"):
                     messages.append({"role": message["role"], "content": content,
-                        'requests':copy.deepcopy(message.get('requests',[])),'request_error':message.get('request_error','')})
+                        'requests':copy.deepcopy(message.get('requests',[])),'request_error':message.get('request_error') or (content if message.get('voice_only') and message.get('status') in ('failed','cancelled','interrupted') else ''),'routing':copy.deepcopy(message.get('routing',{})),
+                        'voice_only':bool(message.get('voice_only') or any(r.get('type')=='voice' for r in message.get('requests',[])))})
             last = next((message for message in reversed(conversation["messages"]) if message["role"] == "assistant"), {})
             metrics = {} if is_locked else last.get("metrics", {})
             temporary = conversation.get("temporary", False)
@@ -254,6 +256,7 @@ class ChatService:
 
     def send(self, text, conversation_id, max_tokens=1024, temperature=0.7, model=None):
         engine = self.resolve_engine(model)
+        used_engines=[engine]
         text = str(text or "").strip()
         if not text:
             raise ValueError("Write a message first.")
@@ -286,7 +289,7 @@ class ChatService:
                         system=(f"You are {getattr(engine,'model_name',MODEL_NAME)}, the local assistant in OpenGym. Reply in the user's language. "
                             "OpenGym CAN generate images locally with the selected image model. A separate image planner executes "
                             "the user's explicit picture requests automatically after your reply and shows the image in this conversation. "
-                            "When asked for an image, briefly acknowledge that you will create it. Do not say you cannot create or show images, "
+                            "Images appear as independent messages. Only add meaningful companion text when useful; avoid generation acknowledgements. Do not say you cannot create or show images, "
                             "and do not offer a text description instead. The picture will appear once generation finishes. "
                             "Do not print tool calls or claim the image has already finished. You have no shell or file access.")
                     if self.requests and self.requests.profile(conversation).get('voice_enabled'):
@@ -297,7 +300,7 @@ class ChatService:
                     history = [{'role': "system", "content": system}] + [
                         {"role": m["role"], "content": dialogue_content(m)} for m in conversation["messages"] if dialogue_content(m)]
                     answer = {"role": "assistant", "content": "", "status": "loading", "metrics": {},
-                              "job_id":context.job_id,
+                              "job_id":context.job_id,"voice_only":bool(self.requests and self.requests.profile(conversation).get("voice_enabled") and asks_for_voice(text)),
                               "model": getattr(engine, "model_name", MODEL_NAME), "provider": model,
                               "settings": {"max_tokens": max_tokens, "temperature": temperature}}
                     conversation["messages"].append(answer)
@@ -313,13 +316,20 @@ class ChatService:
 
                 try:
                     context.report(0, desc="Releasing image models from memory…")
-                    if self.prepare_engine:
-                        self.prepare_engine(engine)
-                    else:
-                        self.release_images()
+                    reply_engine=engine;routed_profile=None
+                    if self.requests:
+                        profile=self.requests.profile(conversation)
+                        if profile.get('router_enabled'):
+                            route=self.requests.router.select(text,profile,model or self.requests.models.spec('chat')['id'],context)
+                            reply_engine=self.resolve_engine(route['chat_model']);used_engines.append(reply_engine);routed_profile=route['profile']
+                            history[0]['content']=history[0]['content'].replace(getattr(engine,'model_name',MODEL_NAME),getattr(reply_engine,'model_name',MODEL_NAME))
+                            with self.lock:
+                                answer.update(model=getattr(reply_engine,'model_name',MODEL_NAME),provider=route['chat_model'],routing=route['choices'])
+                    if self.prepare_engine:self.prepare_engine(reply_engine)
+                    else:self.release_images()
                     context.check()
-                    engine.generate(history, max_tokens, temperature, context, update)
-                    if self.requests:self.requests.after_reply(conversation_id,text,answer,context)
+                    reply_engine.generate(history, max_tokens, temperature, context, update)
+                    if self.requests:self.requests.after_reply(conversation_id,text,answer,context,routed_profile)
                     if self.on_reply:
                         try:
                             self.on_reply(conversation_id)
@@ -333,7 +343,7 @@ class ChatService:
                     raise
 
             prompt = "[Temporärer Chat]" if self.conversations[conversation_id].get("temporary") else 'Geschützter Chat' if self.privacy and self.privacy.protected('chat:'+conversation_id) else text
-            cleanup = getattr(engine, 'release_transient', engine.unload)
+            cleanup = lambda:release_engines(used_engines)
             result=self.jobs.start(getattr(engine, "model_name", MODEL_NAME), prompt, 0, work, cleanup, kind="chat")
             self.active_job=result['id']
             if self.privacy:self.privacy.register_job(result['id'],'chat:'+conversation_id)

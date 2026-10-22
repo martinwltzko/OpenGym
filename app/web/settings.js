@@ -78,7 +78,8 @@ for(const [app,role] of Object.entries(appModelRoles)){
   label.querySelector('select').onchange=e=>{MS.choices[app]=e.target.value;sessionStorage.setItem('opengym.model.'+app,e.target.value);updateModelButtons()};
 }
 const appApi=api;
-api=function(path,data,method){
+api=async function(path,data,method){
+  if(path==='chat/send')await flushChatRequests();
   const app={generate:'create',edit:'edit','chat/send':'dms','coding/send':'coding','voice/generate':'voice'}[path];
   if(app&&data&&!(data instanceof FormData))data={...data,model:modelChoice(app)};
   return appApi(path,data,method);
@@ -87,7 +88,7 @@ function updateModelButtons(){
   if(!MS.data)return;
   const installed=id=>MS.data.models.providers.some(p=>p.id===id&&p.installed);
   const chatModel=MS.data.models.providers.find(p=>p.id===modelChoice('dms'));
-  if(chatModel){$('#chat-model-label').textContent=chatModel.label+' · lokal';$('#chat-download').hidden=chatModel.installed;$('#chat-input').placeholder='Nachricht schreiben …';$('#dm-thread-screen .qwen-avatar').textContent=chatModel.label[0];}
+  if(chatModel){$('#chat-model-label').textContent=chatModel.label+' · lokal';$('#chat-download').hidden=chatModel.installed;$('#chat-input').placeholder='Nachricht schreiben …';const current=S.state?.chat?.conversations?.find(c=>c.id===S.state.chat.current);$('#dm-thread-screen .qwen-avatar').innerHTML=OpenGymChatVoice.avatar(current?.voice_contact,current?.cover_url,chatModel.label[0]);}
   $('#chat-send').disabled=!!S.state?.job.active||!installed(modelChoice('dms'));
   if(!installed(modelChoice('voice')))$('#voice-submit').disabled=true;
   if(!installed(modelChoice('coding')))$('#coding-send').disabled=true;

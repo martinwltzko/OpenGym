@@ -24,7 +24,7 @@
     messageSignature='';listSignature='';if(latest)render(latest);
   }
   function selectors(profile={}){
-    for(const [key,role] of [['model','chat'],['instruct_model','chat'],['memory_model','chat'],['image_model','text_to_image'],['voice_model','speech']]){
+    for(const [key,role] of [['model','chat'],['instruct_model','chat'],['memory_model','chat'],['image_model','text_to_image'],['voice_model','speech'],['router_model','decision']]){
       const select=preferences.querySelector(`[name="${key}"]`);
       const options=(latest?.models.providers||[]).filter(p=>p.installed&&p.capabilities.includes(role));
       select.innerHTML=options.map(p=>`<option value="${b.escape(p.id)}">${b.escape(p.label)}</option>`).join('');
@@ -49,6 +49,8 @@
     form.elements.max_tokens.value=profile.max_tokens||512;
     form.elements.image_quality.value=profile.image_quality||'standard';
     form.elements.images.checked=profile.images!==false;
+    form.elements.router_enabled.checked=profile.router_enabled===true;
+    form.elements.router_enabled.disabled=!(latest?.models.providers||[]).some(p=>p.installed&&p.capabilities.includes('decision'));
     form.elements.voice_enabled.checked=profile.voice_enabled===true;form.elements.voice_contact.value=profile.voice_contact||'';
     window.OpenGymChatVoice.populate(preferences,profile.voice_contact);
     selectors(profile);preferences.querySelector('[data-rp-memory]').hidden=!identity;preferences.querySelector('[data-rp-delete]').hidden=!identity;
@@ -107,11 +109,15 @@
       const voicePlayers=window.OpenGymChatVoice.capture(messages);
       messageSignature=msgSignature;
       messages.innerHTML=chat.messages.length?chat.messages.map(m=>{
-        const text=m.content?b.formatMessage(m.content):(['queued','running','streaming'].includes(m.status)?`<span class="spinner" aria-hidden="true"></span><span>${t('Antwort entsteht …','Writing a reply …')}</span>`:'');
+        const view=window.OpenGymChatVoice.presentation(m);
+        const text=view.text?b.formatMessage(view.text):view.voiceOnly?'':(['queued','running','streaming'].includes(m.status)?`<span class="spinner" aria-hidden="true"></span><span>${t('Antwort entsteht …','Writing a reply …')}</span>`:'');
         const live=data.job.active?data.job.preview:null;
-        const requests=(m.requests||[]).map(r=>r.type==='voice'?window.OpenGymChatVoice.card(r,data.job):r.url?`<button class="rp-image" data-rp-image="${r.id}" aria-label="${t('Bild öffnen','Open image')}"><img src="${b.escape(r.url)}" alt="${b.escape(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
-          `${live&&r.job_id===data.job.id&&r.status==='running'?`<div class="rp-live-picture"><img data-rp-preview src="${b.escape(live.url)}" width="512" height="512" alt="${t('Live-Vorschau','Live preview')}"><small>${t('Schritt','Step')} ${live.step} / ${live.total}</small></div>`:''}<div class="rp-request"><span>${b.icon('image')}</span><span>${r.status==='queued'?t('Bild eingereiht','Image queued'):r.status==='running'?t('Bild wird erzeugt …','Generating image …'):stateName(r.status)}${r.error?`<small>${b.escape(r.error)}</small>`:''}</span>${r.job_id&&['queued','running'].includes(r.status)?`<button class="text-button" data-rp-cancel="${r.job_id}">${w('stop')}</button>`:''}</div>`).join('');
-        return `<article class="message ${m.role==='user'?'user':'assistant'}"><div translate="no">${text}</div>${requests}${['cancelled','failed','interrupted'].includes(m.status)?`<small class="rp-muted">${stateName(m.status)}</small>`:''}${m.request_error?`<small class="rp-muted">${t('Medienanfrage: ','Media request: ')}${b.escape(m.request_error)}</small>`:''}</article>`;
+        const requests=(m.requests||[]).map(r=>`<article class="message assistant media-message">${r.type==='voice'?window.OpenGymChatVoice.card(r,data.job):r.url?`<button class="rp-image" data-rp-image="${r.id}" aria-label="${t('Bild öffnen','Open image')}"><img src="${b.escape(r.url)}" alt="${b.escape(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
+          `${live&&r.job_id===data.job.id&&r.status==='running'?`<div class="rp-live-picture"><img data-rp-preview src="${b.escape(live.url)}" width="512" height="512" alt="${t('Live-Vorschau','Live preview')}"><small>${t('Schritt','Step')} ${live.step} / ${live.total}</small></div>`:''}<div class="rp-request"><span>${b.icon('image')}</span><span>${r.status==='queued'?t('Bild eingereiht','Image queued'):r.status==='running'?t('Bild wird erzeugt …','Generating image …'):stateName(r.status)}${r.error?`<small>${b.escape(r.error)}</small>`:''}</span>${r.job_id&&['queued','running'].includes(r.status)?`<button class="text-button" data-rp-cancel="${r.job_id}">${w('stop')}</button>`:''}</div>`}</article>`).join('');
+        const route=!view.voiceOnly&&!m.requests?.length&&m.routing?.chat_model?`<small class="chat-model-route" translate="no">${t('Antwortmodell: ','Reply model: ')}${b.escape(m.routing.chat_model.label)}</small>`:'';
+        const status=['cancelled','failed','interrupted'].includes(m.status)?stateName(m.status):m.request_error?`${t('Medienanfrage: ','Media request: ')}${m.request_error}`:'';
+        const pending=view.voiceOnly&&!m.requests?.length&&!status?`<article class="message assistant media-message">${window.OpenGymChatVoice.card({status:'running'},data.job)}</article>`:'';
+        return `${text?`<article class="message ${m.role==='user'?'user':'assistant'}"><div translate="no">${text}</div>${route}</article>`:''}${requests}${pending}${status?`<article class="message assistant"><small class="rp-muted">${b.escape(status)}</small></article>`:''}`;
       }).join(''):`<div class="empty"><h3 translate="no">${b.escape(chat.title)}</h3><p translate="no">${b.escape(chat.profile.scenario)}</p></div>`;
       const newPreview=messages.querySelector('[data-rp-preview]');
       if(oldPreview&&newPreview){oldPreview.src=newPreview.getAttribute('src');newPreview.replaceWith(oldPreview);}
@@ -189,7 +195,7 @@
       for(const dialog of [preferences,memoryDialog])dialog.querySelector('[data-rp-dismiss]').onclick=()=>dialog.close();
       preferences.querySelector('form').onsubmit=e=>{e.preventDefault();b.action(async()=>{
         const form=e.target,button=form.querySelector('[type="submit"]');button.disabled=true;
-        const data=Object.fromEntries(new FormData(form));data.images=form.elements.images.checked;data.voice_enabled=form.elements.voice_enabled.checked;data.max_tokens=Number(data.max_tokens);
+        const data=Object.fromEntries(new FormData(form));data.images=form.elements.images.checked;data.voice_enabled=form.elements.voice_enabled.checked;data.router_enabled=form.elements.router_enabled.checked;data.max_tokens=Number(data.max_tokens);
         try{if(formId){await b.api('update',{...data,id:formId});preferences.close();await refresh();}else{const result=await b.api('new',data);preferences.close();await open(result.id);}}finally{button.disabled=false}
       })};
       thread.querySelector('form').onsubmit=e=>{e.preventDefault();b.action(async()=>{

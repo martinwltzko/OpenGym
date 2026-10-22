@@ -61,14 +61,45 @@ chatRequestSettings.innerHTML=`<label class="chat-request-check"><input type="ch
 chatRequestSettings.querySelector('#chat-requests-save').insertAdjacentHTML('beforebegin',OpenGymChatVoice.fields('chat'));
 $('#dm-thread-screen .chat-settings').append(chatRequestSettings);
 let chatRequestsSignature='',chatRequestsSaving=false,chatRequestsDirty=false,chatRequestsIdentity=null;
-chatRequestSettings.addEventListener('change',()=>{chatRequestsDirty=true;});
-$('#chat-requests-save').onclick=()=>action(async()=>{
-  const identity=S.state.chat.current;chatRequestsSaving=true;$('#chat-requests-save').disabled=true;
-  try{await api('chat/requests',{conversation:identity,enabled:$('#chat-requests-enabled').checked,
-    instruct_model:$('#chat-instruct-model').value,image_model:$('#chat-image-model').value,image_quality:$('#chat-image-quality').value,voice_enabled:$('#chat-voice-enabled').checked,voice_contact:$('#chat-voice-contact').value,voice_model:$('#chat-voice-model').value});
-    chatRequestsDirty=false;chatRequestsSignature='';await poll(true);toast('Gespeichert.');
-  }finally{chatRequestsSaving=false;$('#chat-requests-save').disabled=false;if(S.state?.chat)renderChatRequests(S.state.chat);}
+let chatRequestsTimer=null,chatRequestsPending=null,chatRequestsVersion=0;
+const chatRequestStatus=document.createElement('p');chatRequestStatus.className='form-hint';chatRequestStatus.setAttribute('role','status');chatRequestSettings.append(chatRequestStatus);
+const requestCopy=(de,en)=>document.documentElement?.lang==='en'?en:de;
+chatRequestSettings.addEventListener('change',()=>{
+  chatRequestsDirty=true;chatRequestsVersion++;
+  chatRequestStatus.textContent=requestCopy('Änderungen werden gespeichert …','Saving changes …');
+  clearTimeout(chatRequestsTimer);chatRequestsTimer=setTimeout(()=>action(()=>saveChatRequests()),450);
 });
+function chatRequestData(){return {conversation:chatRequestsIdentity,enabled:$('#chat-requests-enabled').checked,
+  instruct_model:$('#chat-instruct-model').value,image_model:$('#chat-image-model').value,image_quality:$('#chat-image-quality').value,
+  voice_enabled:$('#chat-voice-enabled').checked,voice_contact:$('#chat-voice-contact').value,voice_model:$('#chat-voice-model').value,router_enabled:$('#chat-router-enabled').checked,router_model:$('#chat-router-model').value};}
+async function saveChatRequests(){
+  clearTimeout(chatRequestsTimer);
+  if(chatRequestsPending){await chatRequestsPending;if(chatRequestsDirty)return saveChatRequests();return;}
+  if(!chatRequestsDirty)return;
+  const data=chatRequestData(),version=chatRequestsVersion;
+  if(data.conversation!==S.state.chat.current)throw Error(requestCopy('Bitte die Chat-Einstellungen erneut öffnen.','Please reopen chat settings.'));
+  chatRequestsSaving=true;$('#chat-requests-save').disabled=true;
+  chatRequestsPending=(async()=>{
+    let saved=false;
+    try{
+      const result=await api('chat/requests',data);saved=true;
+      if(chatRequestsIdentity===data.conversation){
+        if(version===chatRequestsVersion)chatRequestsDirty=false;
+        if(result?.requests_profile&&S.state.chat.current===data.conversation)S.state.chat.requests_profile=result.requests_profile;
+        chatRequestsSignature='';chatRequestStatus.textContent=requestCopy('Gespeichert.','Saved.');
+      }
+      await poll(true);
+    }catch(error){chatRequestStatus.textContent=requestCopy('Nicht gespeichert: ','Not saved: ')+error.message;throw error;}
+    finally{
+      chatRequestsPending=null;chatRequestsSaving=false;$('#chat-requests-save').disabled=false;
+      if(S.state?.chat)renderChatRequests(S.state.chat);
+      if(saved&&chatRequestsDirty)chatRequestsTimer=setTimeout(()=>action(()=>saveChatRequests()),450);
+    }
+  })();
+  return chatRequestsPending;
+}
+async function flushChatRequests(){await saveChatRequests();}
+$('#chat-requests-save').onclick=()=>action(()=>saveChatRequests());
 function renderChatRequests(chat){
   if(!chat.requests_profile||!S.models||chatRequestsSaving)return;
   if(chat.current!==chatRequestsIdentity){chatRequestsIdentity=chat.current;chatRequestsDirty=false;chatRequestsSignature='';}
@@ -77,12 +108,14 @@ function renderChatRequests(chat){
   const providers=S.models.providers.map(({id,label,installed,capabilities})=>({id,label,installed,capabilities}));
   const signature=JSON.stringify([chat.current,profile,chat.temporary,providers]);
   if(signature===chatRequestsSignature)return;chatRequestsSignature=signature;
-  for(const [id,key,role] of [['#chat-instruct-model','instruct_model','chat'],['#chat-image-model','image_model','text_to_image'],['#chat-voice-model','voice_model','speech']]){
+  for(const [id,key,role] of [['#chat-instruct-model','instruct_model','chat'],['#chat-image-model','image_model','text_to_image'],['#chat-voice-model','voice_model','speech'],['#chat-router-model','router_model','decision']]){
     const select=$(id);select.innerHTML=S.models.providers.filter(p=>p.installed&&p.capabilities.includes(role)).map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');select.value=profile[key];
   }
   $('#chat-requests-enabled').checked=profile.enabled&&!chat.temporary;
   $('#chat-image-quality').value=profile.image_quality||'standard';
   $('#chat-requests-enabled').disabled=chat.temporary;
+  $('#chat-router-enabled').checked=profile.router_enabled===true;
+  $('#chat-router-enabled').disabled=!providers.some(p=>p.installed&&p.capabilities.includes('decision'));
   $('#chat-voice-enabled').checked=profile.voice_enabled===true&&!chat.temporary;$('#chat-voice-enabled').disabled=chat.temporary;
   $('#chat-voice-contact').value=profile.voice_contact||'';
   OpenGymChatVoice.populate(chatRequestSettings,profile.voice_contact);
@@ -108,14 +141,14 @@ renderChat = function(chat, force = false) {
     const bubble=messages.children[index];if(!bubble)continue;
     const live=S.state?.job.active&&message.requests?.some(r=>r.job_id===S.state.job.id&&r.status==='running')?S.state.job.preview:null;
     const voiceJob=S.state?.job.active&&message.requests?.some(r=>r.type==='voice'&&r.job_id===S.state.job.id)?[S.state.job.id,S.state.job.progress,S.state.job.description]:null;
-    const signature=JSON.stringify([message.requests,message.request_error,live,voiceJob]);
+    const signature=JSON.stringify([message.requests,message.request_error,message.routing,live,voiceJob]);
     if(bubble.dataset.requests===signature)continue;bubble.dataset.requests=signature;
     const oldPreview=bubble.querySelector('[data-chat-preview]');
     bubble.querySelector('.chat-request-block')?.remove();
-    if(!message.requests?.length&&!message.request_error)continue;
+    if(!message.requests?.length&&!message.request_error&&!message.routing?.chat_model&&!message.voice_only)continue;
     const block=document.createElement('div');block.className='chat-request-block';
-    block.innerHTML=(message.requests||[]).map(r=>r.type==='voice'?OpenGymChatVoice.card(r,S.state?.job):r.url?`<button type="button" class="chat-inline-image" data-chat-image="${esc(r.id)}" aria-label="Bild öffnen"><img src="${esc(r.url)}" alt="${esc(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
-      `${live&&r.job_id===S.state.job.id?`<div class="chat-live-picture"><img data-chat-preview src="${esc(live.url)}" width="512" height="512" alt="Live-Vorschau"><small>Schritt ${live.step} / ${live.total}</small></div>`:''}<div class="chat-image-status">${icon('image')}<span>${esc({queued:'Bild eingereiht',running:'Bild wird erzeugt …',failed:'Bildanfrage fehlgeschlagen',cancelled:'Abgebrochen',interrupted:'Unterbrochen'}[r.status]||r.status)}</span>${r.job_id&&['queued','running'].includes(r.status)?`<button type="button" class="text-button" data-chat-image-stop="${esc(r.job_id)}">Stoppen</button>`:''}</div>`).join('')+(message.request_error?`<small>${esc(message.request_error)}</small>`:'');
+    block.innerHTML=(!message.voice_only&&!message.requests?.length&&message.routing?.chat_model?`<small class="chat-model-route" translate="no">${requestCopy('Antwortmodell: ','Reply model: ')}${esc(message.routing.chat_model.label)}</small>`:'')+(message.requests||[]).map(r=>`<div class="message assistant media-message">${r.type==='voice'?OpenGymChatVoice.card(r,S.state?.job):r.url?`<button type="button" class="chat-inline-image" data-chat-image="${esc(r.id)}" aria-label="Bild öffnen"><img src="${esc(r.url)}" alt="${esc(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
+      `${live&&r.job_id===S.state.job.id?`<div class="chat-live-picture"><img data-chat-preview src="${esc(live.url)}" width="512" height="512" alt="Live-Vorschau"><small>Schritt ${live.step} / ${live.total}</small></div>`:''}<div class="chat-image-status">${icon('image')}<span>${esc({queued:'Bild eingereiht',running:'Bild wird erzeugt …',failed:'Bildanfrage fehlgeschlagen',cancelled:'Abgebrochen',interrupted:'Unterbrochen'}[r.status]||r.status)}</span>${r.job_id&&['queued','running'].includes(r.status)?`<button type="button" class="text-button" data-chat-image-stop="${esc(r.job_id)}">Stoppen</button>`:''}</div>`}</div>`).join('')+(message.request_error?`<div class="message assistant" role="status">${esc(message.request_error)}</div>`:message.voice_only&&!message.requests?.length?`<div class="message assistant media-message">${OpenGymChatVoice.card({status:'running'},S.state?.job)}</div>`:'');
     const newPreview=block.querySelector('[data-chat-preview]');
     if(oldPreview&&newPreview){oldPreview.src=newPreview.getAttribute('src');newPreview.replaceWith(oldPreview);}
     bubble.append(block);
@@ -123,7 +156,7 @@ renderChat = function(chat, force = false) {
   const speaker=chat.conversations?.find(c=>c.id===chat.current);
   const avatar=$('#dm-thread-screen .qwen-avatar');if(avatar)avatar.innerHTML=OpenGymChatVoice.avatar(speaker?.voice_contact,speaker?.cover_url);
   OpenGymChatVoice.restore(messages,voicePlayers);
-  if(wasAtEnd)messages.scrollTop=messages.scrollHeight;
+  if(wasAtEnd||force)messages.scrollTop=messages.scrollHeight;
 };
 $('#chat-messages').addEventListener('click',e=>{
   const voiceStop=e.target.closest('[data-voice-stop]');if(voiceStop)action(async()=>{await api('cancel',{id:voiceStop.dataset.voiceStop});await poll(true)});

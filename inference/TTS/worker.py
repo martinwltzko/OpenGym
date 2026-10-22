@@ -92,6 +92,12 @@ def main():
                 "sample_rate": rate, "seconds": round(time.monotonic()-started, 2),
                 **{key: value for key, value in item.items() if key not in ("id", "preview_speakers", "preview_items", "batch_items", "model_paths")},
                 "speaker": item["speaker"] if item["mode"] == "preset" else None}
+            # Fixed-size envelope, calculated from the generated samples before encryption.
+            import numpy as np
+            samples=np.asarray(wavs[audio_index]);samples=np.abs(samples).reshape(len(samples),-1).max(axis=1)
+            peaks=[float(part.max()) if len(part) else 0.0 for part in np.array_split(samples,42)]
+            maximum=max(max(peaks),.001)
+            metadata['waveform']=[round(peak/maximum,3) for peak in peaks]
             from app.voice_output import publish_voice
             path=publish_voice(buffer.getvalue(),metadata,output,owner=request.get('owner'),name=name,root=ROOT.parents[1])
             clip={"path": str(path), "metadata": metadata}
