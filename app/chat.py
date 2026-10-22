@@ -9,6 +9,7 @@ from pathlib import Path
 
 from llm_engine import LlmEngine, MODEL_NAME, ROOT
 from app.chat_store import ChatStore
+from app.chat_voice import dialogue_content
 
 SYSTEM = (f"You are {MODEL_NAME}, the local chat assistant in OpenGym. Reply in the user's language. "
           "OpenGym offers MOSS image generation, Qwen image editing, and a shared image gallery in other tabs. "
@@ -214,6 +215,7 @@ class ChatService:
             conversations = [{"id": item["id"], "title": (label(item).get('public_name') or 'Geschützter Chat') if locked(item) else item["title"], "updated_at": item["updated_at"],
                 "preview": next((m["content"][:140] for m in reversed(item["messages"]) if m["content"]), "Noch keine Nachrichten"),
                 "messages": len(item["messages"]), "temporary": item.get("temporary", False),
+                "voice_contact":None if locked(item) else item.get('requests_profile',{}).get('voice_contact'),
                 "private":bool(self.privacy and self.privacy.protected('chat:'+item['id'])),"locked":locked(item),**label(item)} for item in ordered]
             for item in conversations:
                 if item['locked']:item.update(preview='Mit PIN entsperren',messages=0)
@@ -287,8 +289,13 @@ class ChatService:
                             "When asked for an image, briefly acknowledge that you will create it. Do not say you cannot create or show images, "
                             "and do not offer a text description instead. The picture will appear once generation finishes. "
                             "Do not print tool calls or claim the image has already finished. You have no shell or file access.")
-                    history = [{"role": "system", "content": system}] + [
-                        {"role": m["role"], "content": m["content"]} for m in conversation["messages"] if m["content"]]
+                    if self.requests and self.requests.profile(conversation).get('voice_enabled'):
+                        system+=(" OpenGym CAN send local voice notes with Qwen TTS and the user's selected speaker. "
+                            "A separate planner creates audio after your reply, only when the user explicitly requests a voice note or reading aloud. "
+                            "Voice notes must be brief and natural, at most 30 seconds. Follow a requested delivery or choose a suitable natural tone yourself. Briefly acknowledge the request; "
+                            "do not claim you cannot speak, print tool calls or claim the audio is already finished.")
+                    history = [{'role': "system", "content": system}] + [
+                        {"role": m["role"], "content": dialogue_content(m)} for m in conversation["messages"] if dialogue_content(m)]
                     answer = {"role": "assistant", "content": "", "status": "loading", "metrics": {},
                               "job_id":context.job_id,
                               "model": getattr(engine, "model_name", MODEL_NAME), "provider": model,

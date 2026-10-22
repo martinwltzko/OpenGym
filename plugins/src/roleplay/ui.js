@@ -24,7 +24,7 @@
     messageSignature='';listSignature='';if(latest)render(latest);
   }
   function selectors(profile={}){
-    for(const [key,role] of [['model','chat'],['instruct_model','chat'],['memory_model','chat'],['image_model','text_to_image']]){
+    for(const [key,role] of [['model','chat'],['instruct_model','chat'],['memory_model','chat'],['image_model','text_to_image'],['voice_model','speech']]){
       const select=preferences.querySelector(`[name="${key}"]`);
       const options=(latest?.models.providers||[]).filter(p=>p.installed&&p.capabilities.includes(role));
       select.innerHTML=options.map(p=>`<option value="${b.escape(p.id)}">${b.escape(p.label)}</option>`).join('');
@@ -49,6 +49,8 @@
     form.elements.max_tokens.value=profile.max_tokens||512;
     form.elements.image_quality.value=profile.image_quality||'standard';
     form.elements.images.checked=profile.images!==false;
+    form.elements.voice_enabled.checked=profile.voice_enabled===true;form.elements.voice_contact.value=profile.voice_contact||'';
+    window.OpenGymChatVoice.populate(preferences,profile.voice_contact);
     selectors(profile);preferences.querySelector('[data-rp-memory]').hidden=!identity;preferences.querySelector('[data-rp-delete]').hidden=!identity;
     preferences.querySelector('[data-rp-privacy]').hidden=!identity;
     preferences.showModal();
@@ -56,8 +58,8 @@
   async function confirmDelete(identity){
     const chat=latest?.chats.find(c=>c.id===identity);if(!chat)return;
     deleting=identity;
-    deleteDialog.querySelector('p').textContent=t(`„${chat.title}“, der Verlauf, das Gedächtnis und alle in diesem Gespräch erzeugten Bilder werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`,
-      `“${chat.title}”, its history, memory and every image generated in this conversation will be permanently deleted from disk, including Spaces. This conversation's running tasks will stop.`);
+    deleteDialog.querySelector('p').textContent=t(`„${chat.title}“, der Verlauf, das Gedächtnis und alle in diesem Gespräch erzeugten Bilder und Sprachnachrichten werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`,
+      `“${chat.title}”, its history, memory and every image and voice note generated in this conversation will be permanently deleted from disk, including Spaces. This conversation's running tasks will stop.`);
     deleteDialog.showModal();
   }
   function closeCurrent(){
@@ -81,35 +83,39 @@
   }
   function render(data){
     if(data.chat?.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+data.chat.id)){data.locked=true;data.chat=null;data.memory=null;}
-    for(const chat of data.chats)if(chat.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+chat.id)){chat.locked=true;chat.title=chat.public_name||t('Geschützter Chat','Protected chat');chat.preview=t('Mit PIN entsperren','Unlock with PIN');chat.memory_state='locked';}
+    for(const chat of data.chats)if(chat.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+chat.id)){chat.locked=true;chat.voice_contact=null;chat.title=chat.public_name||t('Geschützter Chat','Protected chat');chat.preview=t('Mit PIN entsperren','Unlock with PIN');chat.memory_state='locked';}
     latest=data;
     if(data.locked&&current){screen.close();closeCurrent();thread.querySelector('.messages').replaceChildren();thread.querySelector('textarea').value='';preferences.querySelector('form').reset();memoryDialog.querySelector('pre').textContent='';memoryDialog.querySelector('.rp-memory-summary').textContent='';}
     const signature=JSON.stringify(data.chats);
     if(signature!==listSignature){
       listSignature=signature;
-      q('.rp-list').innerHTML=data.chats.length?data.chats.map(chat=>`<div class="conversation-item"><button class="conversation-delete" data-rp-delete="${chat.id}" aria-label="${w('remove')}: ${b.escape(chat.title)}">${b.icon('trash')}</button><button class="conversation-row" data-rp-open="${chat.id}"><span class="avatar">${chat.cover_url?`<img src="${b.escape(chat.cover_url)}" alt="" loading="lazy">`:b.icon('chat')}</span><span class="conversation-copy"><strong translate="no">${b.escape(chat.title)}</strong><span translate="no">${b.escape(chat.preview)}</span></span><span class="rp-list-state">${stateName(chat.memory_state)}</span></button></div>`).join(''):`<div class="empty"><h3>${w('empty')}</h3></div>`;
+      q('.rp-list').innerHTML=data.chats.length?data.chats.map(chat=>`<div class="conversation-item"><button class="conversation-delete" data-rp-delete="${chat.id}" aria-label="${w('remove')}: ${b.escape(chat.title)}">${b.icon('trash')}</button><button class="conversation-row" data-rp-open="${chat.id}"><span class="avatar">${window.OpenGymChatVoice.avatar(chat.voice_contact,chat.cover_url,'◌')}</span><span class="conversation-copy"><strong translate="no">${b.escape(chat.title)}</strong><span translate="no">${b.escape(chat.preview)}</span></span><span class="rp-list-state">${stateName(chat.memory_state)}</span></button></div>`).join(''):`<div class="empty"><h3>${w('empty')}</h3></div>`;
     }
     if(!current||data.chat?.id!==current)return;
     const chat=data.chat,memory=data.memory;
     thread.querySelector('h2').textContent=chat.title;
+    thread.querySelector('.avatar').innerHTML=window.OpenGymChatVoice.avatar(chat.profile.voice_contact,chat.cover_url,'◌');
     const story=data.models.providers.find(p=>p.id===chat.profile.model),context=window.OpenGymContext?.label(story?.context_size,en()?'en':'de');
     thread.querySelector('.rp-model-name').textContent=(context?context+' · ':'')+(story?.label||chat.profile.model);
     thread.querySelector('[data-rp-memory]').setAttribute('aria-label',w('memory'));
     const messages=thread.querySelector('.messages');
-    const msgSignature=JSON.stringify([chat.messages,chat.reply_state,memory.compaction,data.job.preview]);
+    const voiceJob=data.job.active&&chat.messages.some(m=>m.requests?.some(r=>r.type==='voice'&&r.job_id===data.job.id))?[data.job.id,data.job.progress,data.job.description]:null;
+    const msgSignature=JSON.stringify([chat.messages,chat.reply_state,memory.compaction,data.job.preview,voiceJob]);
     if(messageSignature!==msgSignature){
       const bottom=messages.scrollHeight-messages.scrollTop-messages.clientHeight<100;
       const oldPreview=messages.querySelector('[data-rp-preview]');
+      const voicePlayers=window.OpenGymChatVoice.capture(messages);
       messageSignature=msgSignature;
       messages.innerHTML=chat.messages.length?chat.messages.map(m=>{
         const text=m.content?b.formatMessage(m.content):(['queued','running','streaming'].includes(m.status)?`<span class="spinner" aria-hidden="true"></span><span>${t('Antwort entsteht …','Writing a reply …')}</span>`:'');
         const live=data.job.active?data.job.preview:null;
-        const requests=(m.requests||[]).map(r=>r.url?`<button class="rp-image" data-rp-image="${r.id}" aria-label="${t('Bild öffnen','Open image')}"><img src="${b.escape(r.url)}" alt="${b.escape(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
+        const requests=(m.requests||[]).map(r=>r.type==='voice'?window.OpenGymChatVoice.card(r,data.job):r.url?`<button class="rp-image" data-rp-image="${r.id}" aria-label="${t('Bild öffnen','Open image')}"><img src="${b.escape(r.url)}" alt="${b.escape(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
           `${live&&r.job_id===data.job.id&&r.status==='running'?`<div class="rp-live-picture"><img data-rp-preview src="${b.escape(live.url)}" width="512" height="512" alt="${t('Live-Vorschau','Live preview')}"><small>${t('Schritt','Step')} ${live.step} / ${live.total}</small></div>`:''}<div class="rp-request"><span>${b.icon('image')}</span><span>${r.status==='queued'?t('Bild eingereiht','Image queued'):r.status==='running'?t('Bild wird erzeugt …','Generating image …'):stateName(r.status)}${r.error?`<small>${b.escape(r.error)}</small>`:''}</span>${r.job_id&&['queued','running'].includes(r.status)?`<button class="text-button" data-rp-cancel="${r.job_id}">${w('stop')}</button>`:''}</div>`).join('');
-        return `<article class="message ${m.role==='user'?'user':'assistant'}"><div translate="no">${text}</div>${requests}${['cancelled','failed','interrupted'].includes(m.status)?`<small class="rp-muted">${stateName(m.status)}</small>`:''}${m.request_error?`<small class="rp-muted">${t('Bildanfrage: ','Image request: ')}${b.escape(m.request_error)}</small>`:''}</article>`;
+        return `<article class="message ${m.role==='user'?'user':'assistant'}"><div translate="no">${text}</div>${requests}${['cancelled','failed','interrupted'].includes(m.status)?`<small class="rp-muted">${stateName(m.status)}</small>`:''}${m.request_error?`<small class="rp-muted">${t('Medienanfrage: ','Media request: ')}${b.escape(m.request_error)}</small>`:''}</article>`;
       }).join(''):`<div class="empty"><h3 translate="no">${b.escape(chat.title)}</h3><p translate="no">${b.escape(chat.profile.scenario)}</p></div>`;
       const newPreview=messages.querySelector('[data-rp-preview]');
       if(oldPreview&&newPreview){oldPreview.src=newPreview.getAttribute('src');newPreview.replaceWith(oldPreview);}
+      window.OpenGymChatVoice.restore(messages,voicePlayers);
       if(bottom)messages.scrollTop=messages.scrollHeight;
     }
     const active=['queued','running'].includes(chat.reply_state);
@@ -150,6 +156,7 @@
       memoryDialog=document.createElement('dialog');memoryDialog.className='sheet thread-preferences';memoryDialog.id='roleplay-memory';
       const quality=document.createElement('label');quality.innerHTML=`${label('quality')}<select name="image_quality"><option value="standard" data-rp-copy="standard">${w('standard')}</option><option value="compact" data-rp-copy="compactImage">${w('compactImage')}</option><option value="draft" data-rp-copy="draftImage">${w('draftImage')}</option></select>`;
       preferences.querySelector('[name="image_model"]').closest('label').after(quality);
+      preferences.querySelector('.rp-models').insertAdjacentHTML('afterend',window.OpenGymChatVoice.fields('rp'));
       memoryDialog.innerHTML=`<div class="dialog-heading"><h2>${label('memory')}</h2><button class="icon-button" data-rp-dismiss aria-label="${w('close')}">${b.icon('close')}</button></div><div class="thread-preferences-body"><p class="rp-memory-status"></p><div class="rp-memory-summary" translate="no"></div><code class="rp-memory-path" translate="no"></code><details><summary>JSON</summary><pre translate="no"></pre></details><div class="rp-form-actions"><a class="secondary" download>${label('download')}</a><button class="primary" data-rp-compact>${label('compact')}</button></div></div>`;
       const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.dataset.rpDelete='';remove.innerHTML=label('remove');
       const privacy=document.createElement('button');privacy.type='button';privacy.className='secondary';privacy.dataset.rpPrivacy='';privacy.textContent=t('PIN-Schutz','PIN protection');
@@ -182,7 +189,7 @@
       for(const dialog of [preferences,memoryDialog])dialog.querySelector('[data-rp-dismiss]').onclick=()=>dialog.close();
       preferences.querySelector('form').onsubmit=e=>{e.preventDefault();b.action(async()=>{
         const form=e.target,button=form.querySelector('[type="submit"]');button.disabled=true;
-        const data=Object.fromEntries(new FormData(form));data.images=form.elements.images.checked;data.max_tokens=Number(data.max_tokens);
+        const data=Object.fromEntries(new FormData(form));data.images=form.elements.images.checked;data.voice_enabled=form.elements.voice_enabled.checked;data.max_tokens=Number(data.max_tokens);
         try{if(formId){await b.api('update',{...data,id:formId});preferences.close();await refresh();}else{const result=await b.api('new',data);preferences.close();await open(result.id);}}finally{button.disabled=false}
       })};
       thread.querySelector('form').onsubmit=e=>{e.preventDefault();b.action(async()=>{
@@ -192,11 +199,13 @@
       thread.querySelector('textarea').oninput=e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,132)+'px'};
       thread.querySelector('[data-rp-stop]').onclick=()=>b.action(async()=>{await b.api('stop',{job:latest.chat.reply_job});await refresh()});
       thread.querySelector('.messages').onclick=e=>{
+        const voiceStop=e.target.closest('[data-voice-stop]');if(voiceStop)b.action(async()=>{await b.api('stop',{job:voiceStop.dataset.voiceStop});await refresh()});
         const cancel=e.target.closest('[data-rp-cancel]');if(cancel)b.action(async()=>{await b.api('stop',{job:cancel.dataset.rpCancel});await refresh()});
         const image=e.target.closest('[data-rp-image]');if(image){const request=latest.chat.messages.flatMap(m=>m.requests||[]).find(r=>r.id===image.dataset.rpImage);if(request)b.viewImage({...request,model:w('title')});}
       };
       memoryDialog.querySelector('[data-rp-compact]').onclick=()=>{screen.close();closeCurrent();memoryDialog.close()};
       window.addEventListener('pagehide',()=>{if(current)b.closeSignal('close',{id:current,client})});
+      document.addEventListener('opengym:voice-options',()=>{listSignature='';if(latest)render(latest)});
       document.addEventListener('opengym:language',language);
       document.addEventListener('opengym:privacy-change',()=>{listSignature='';messageSignature='';refresh()});
       document.addEventListener('opengym:privacy-lock',event=>{

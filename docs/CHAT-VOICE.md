@@ -1,0 +1,13 @@
+# Sprachnachrichten in Chat und Rollenspiel
+
+Im Gesprächstitel die Einstellungen öffnen, **Sprachnachrichten erlauben** einschalten, ein Sprecherprofil und das lokale Qwen-TTS-Modell auswählen und speichern. Das Sprecherbild erscheint in Chatliste und Gesprächskopf; öffentliche PIN-Cover behalten Vorrang. Bilder und Sprache lassen sich unabhängig aktivieren. Temporäre Chats erzeugen keine gespeicherten Medien.
+
+Beispiel: „Schick mir eine Sprachnachricht: Guten Morgen. Sprich leise und langsam.“ Ohne Vorgabe bestimmt das lokale Instruct-Modell die Sprechweise aus dem Kontext. Es plant höchstens eine kurze, natürliche Sprachnachricht mit maximal 30 Sekunden, 280 Zeichen und 45 Wörtern pro ausdrücklich angefragter Nachricht; keine automatischen Audios zu jeder Antwort. Ziel sind 8–20 Sekunden mit ein bis zwei gesprochenen Sätzen. Vor dem Speichern wird die tatsächliche WAV-Dauer geprüft. Überlange Ausgaben werden verworfen und als fehlgeschlagen angezeigt, statt mitten im Wort abgeschnitten zu werden. Die Instruct-Modellwahl gilt für Bild- und Sprachanfragen und funktioniert auch ohne JSON-Grammatik im Text-Backend.
+
+Die Wiedergabe erfolgt direkt im Verlauf und startet nicht automatisch. Status und Abbrechen werden über die gemeinsame Warteschlange geteilt. Eine laufende Wiedergabe bleibt beim Aktualisieren des Verlaufs erhalten. Der gesprochene Text und die gewünschte Sprechweise stehen unter der Audiokarte. Fertige Sprachnachrichten werden außerdem im Kontext späterer Antworten und im Rollenspiel-Gedächtnis berücksichtigt.
+
+Qwen3-TTS CustomVoice unterstützt freie Regieanweisungen bei vorhandenen Stimmen. Beim Voice-Cloning übernimmt Qwen die Prosodie der Referenzaufnahme; `generate_voice_clone` unterstützt keinen freien `instruct`-Parameter. Die Oberfläche weist darauf hin, und `instruct_applied=false` steht in den Metadaten. Die gewählte Stimme wird deshalb nicht stillschweigend ausgetauscht.
+
+Sprachnachrichten liegen unter `outputs/TTS`, mit einer Exportkopie beim Gespräch. In Spaces werden sie pro Gespräch unter Sprache gruppiert und verwenden das bestehende Sprecherbild. Das Löschen des Chats entfernt Originale, Exportkopien, Metadaten und Gruppenzuordnungen. Sprecherprofile und deren Referenzaufnahmen bleiben erhalten.
+
+Bei PIN-Chats werden WAV und Metadaten bereits im TTS-Worker vor ihrem ersten Dateischreibvorgang versiegelt. Der zu sprechende Text geht ausschließlich über stdin an den Worker; dessen private Standardausgabe wird nicht im Klartext protokolliert. Die Entschlüsselung der Audiodatei erfolgt im Browser nach dem Entsperren, genau wie bei Chat-Bildern. Für lokale Inferenz müssen Text und erzeugte Audiodaten kurz im Arbeitsspeicher verfügbar sein.

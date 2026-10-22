@@ -8,6 +8,7 @@ import time
 import uuid
 
 from app.chat_store import ChatStore
+from app.chat_voice import dialogue_content
 from app.model_tasks import IMAGE_QUALITY
 from app.chat_assets import ChatAssets, cancel_chat_jobs, wait_for_chat_jobs
 
@@ -33,7 +34,7 @@ def memory_chunks(messages, start, limit=1100):
     """Never silently discard the end of a long message; checkpoint whole messages."""
     pending=[]; length=0; end=start
     for index,message in enumerate(messages[start:],start+1):
-        text=message.get('content','')
+        text=dialogue_content(message)
         if not text or message.get('status') not in ('complete','cancelled','interrupted'):
             continue
         prefix=message['role'].upper()+(' (partial)' if message.get('status')!='complete' else '')+': '
@@ -130,6 +131,8 @@ class Roleplay:
                 raise ValueError('Das gewählte Textmodell ist nicht installiert.')
         if result['images'] and not models.engine('text_to_image',result['image_model']).installed():
             raise ValueError('Bitte ein installiertes Bildmodell wählen oder Bilder ausschalten.')
+        from app.chat_voice import settings as voice_settings
+        result.update(voice_settings(data,defaults,models))
         return result
 
     def new(self,data):
@@ -170,6 +173,7 @@ class Roleplay:
                 'preview':'Mit PIN entsperren' if locked(row['id']) else next((m['content'][:100] for m in reversed(row['messages']) if m['content']),row['profile']['scenario'][:100]),
                 'private':bool(self.privacy and self.privacy.protected('roleplay:'+row['id'])),'locked':locked(row['id']),
                 **(self.privacy.label('roleplay:'+row['id']) if self.privacy else {}),
+                'voice_contact':None if locked(row['id']) else row['profile'].get('voice_contact'),
                 'memory_state':'locked' if locked(row['id']) else self.memories[row['id']]['compaction']['state']}
                 for row in sorted(self.chats.values(),key=lambda row:row['updated_at'],reverse=True) if row['id'] not in self.deleting]
             return {'chats':items,'chat':chat,'memory':copy.deepcopy(self.memories.get(identity)) if not is_locked else None,'locked':is_locked,
@@ -247,8 +251,12 @@ class Roleplay:
                             'The user controls their own character; do not decide their actions. You have no shell or file tools. '
                             'Image requests are handled separately. Scenario and lasting story memory follow as context data:\n'+
                             json.dumps({'scenario':profile['scenario'],'player':profile['player'],'memory':memory['summary']},ensure_ascii=False))
+                        if profile.get('voice_enabled'):
+                            system+=(" OpenGym CAN send voice notes using Qwen TTS and the selected speaker. A separate planner handles "
+                                "explicit voice-note/read-aloud requests after your reply. Keep voice notes natural and short, at most 30 seconds. Acknowledge them briefly. Do not print tools or deny this ability. "
+                                "The user's delivery instructions take priority; otherwise choose a suitable delivery for the character.")
                         history=[{'role':'system','content':system}]+[
-                            {'role':m['role'],'content':m['content']} for m in chat['messages'][memory['through']:] if m['content']]
+                            {'role':m['role'],'content':dialogue_content(m)} for m in chat['messages'][memory['through']:] if dialogue_content(m)]
                     self.context.prepare(engine)
                     last=[0.0]
                     def update(content,stats):
@@ -258,9 +266,10 @@ class Roleplay:
                             if stats['status']=='complete' or time.monotonic()-last[0]>.6:
                                 self.save(identity);last[0]=time.monotonic()
                     engine.generate(history,profile['max_tokens'],.7,job,update)
-                    if profile['images']:
+                    for enabled,planner in [(profile['images'],'plan_image'),(profile.get('voice_enabled'),'plan_voice')]:
+                        if not enabled:continue
                         try:
-                            requests=self.context.tasks.plan_image(profile['instruct_model'],text,answer['content'],job)
+                            requests=getattr(self.context.tasks,planner)(profile['instruct_model'],text,answer['content'],job)
                             for request in requests:self.queue_image(identity,answer,profile,request)
                         except Exception as error:
                             job.check()
@@ -287,6 +296,7 @@ class Roleplay:
             return self._queue_image_locked(identity,answer,profile,request)
 
     def _queue_image_locked(self,identity,answer,profile,request):
+        profile=copy.deepcopy(profile);request=copy.deepcopy(request);voice=request.get('type')=='voice'
         token=uuid.uuid4().hex
         with self.lock:
             self.get(identity)
@@ -296,14 +306,16 @@ class Roleplay:
         def work(job):
             try:
                 with self.lock:item['status']='running';self.save(identity)
-                result=self.context.tasks.image(profile['image_model'],request['prompt'],job,token,
-                    group=('roleplay:'+identity,self.chats[identity]['title']),quality=profile.get('image_quality','standard'))
+                group=('roleplay:'+identity,self.chats[identity]['title'])
+                if voice:result=self.context.tasks.voice(profile['voice_model'],profile['voice_contact'],request,job,token,group=group)
+                else:result=self.context.tasks.image(profile['image_model'],request['prompt'],job,token,
+                    group=group,quality=profile.get('image_quality','standard'))
                 with self.lock:item.update(result,status='complete');self.save(identity)
             except Exception as error:
                 with self.lock:item.update(status='cancelled' if job.cancelled.is_set() else 'failed',error=str(error)[:200]);self.save(identity)
                 raise
         try:
-            result=self.context.jobs.submit('Rollenspiel · Bild','Geschützter Chat' if self.privacy and self.privacy.protected('roleplay:'+identity) else self.chats[identity]['title'],0,work,lambda:None,on_cancel=cancelled)
+            result=self.context.jobs.submit('Rollenspiel · Sprachnachricht' if voice else 'Rollenspiel · Bild','Geschützter Chat' if self.privacy and self.privacy.protected('roleplay:'+identity) else self.chats[identity]['title'],0,work,lambda:None,kind='audio' if voice else 'image',on_cancel=cancelled)
             with self.lock:item['job_id']=result.get('submission',result)['id'];self.save(identity)
             if self.privacy:self.privacy.register_job(item['job_id'],'roleplay:'+identity)
         except Exception as error:

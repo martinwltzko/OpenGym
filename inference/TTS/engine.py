@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 class VoiceEngine:
+    supports_private_voice = True
     def __init__(self, model_paths=None):
         self.model_paths = {key: str((ROOT.parents[1] / value).resolve()) for key, value in (model_paths or {}).items()}
         self.process = self.job = None
@@ -32,15 +33,21 @@ class VoiceEngine:
         directory = ROOT / "cache" / "requests"
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / (request["id"] + ".json")
-        path.write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
+        from app.privacy import get_vault
+        owner=request.get('owner');private=bool(owner and get_vault(ROOT.parents[1]).protected(owner['scope']))
+        encoded=json.dumps(request,ensure_ascii=False)
+        if not private:path.write_text(encoded,encoding='utf-8')
         env = os.environ.copy()
         env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONNOUSERSITE="1", PYTHONUTF8="1",
                    HF_HOME=str(ROOT/"cache"/"huggingface"), CUDA_CACHE_PATH=str(ROOT/"cache"/"cuda"),
                    TEMP=str(ROOT/"cache"), TMP=str(ROOT/"cache"))
         env["PATH"] = str(ROOT/"tools"/"sox") + os.pathsep + env.get("PATH", "")
-        self.process = subprocess.Popen([str(ROOT/"runtime"/"python.exe"), "-s", "-u", str(ROOT/"worker.py"), str(path)],
-            cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+        self.process = subprocess.Popen([str(ROOT/"runtime"/"python.exe"), "-s", "-u", str(ROOT/"worker.py"), "-" if private else str(path)],
+            cwd=ROOT, env=env, stdin=subprocess.PIPE if private else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
             errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
+        if private:
+            try:self.process.stdin.write(encoded);self.process.stdin.close()
+            except BaseException:self.unload();raise
         self.job = ProcessJob(self.process)
         events = queue.Queue()
         process = self.process
@@ -50,6 +57,7 @@ class VoiceEngine:
             events.put(None)
         threading.Thread(target=read, daemon=True).start()
         result = None
+        (ROOT/"logs").mkdir(parents=True,exist_ok=True)
         try:
             with (ROOT/"logs"/"worker.log").open("w", encoding="utf-8") as log:
                 while True:
@@ -60,7 +68,7 @@ class VoiceEngine:
                         continue
                     if line is None:
                         break
-                    log.write(line)
+                    log.write('Private TTS worker event\n' if private else line)
                     log.flush()
                     if line.startswith("OPENGYM_EVENT "):
                         event = json.loads(line[14:])

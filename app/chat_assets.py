@@ -1,4 +1,4 @@
-"""Delete only images owned by one conversation, including its export copies."""
+"""Delete only media owned by one conversation, including its export copies."""
 import json
 import re
 import shutil
@@ -45,7 +45,7 @@ class ChatAssets:
 
     def original(self, asset):
         parts=str(asset).split('/')
-        if len(parts)!=2 or parts[0] not in ('MOSS','Qwen-Image') or not re.fullmatch(r'[A-Za-z0-9_-]+\.png',parts[1]):return None
+        if len(parts)!=2 or parts[0] not in ('MOSS','Qwen-Image','TTS') or not re.fullmatch(r'[A-Za-z0-9_-]+\.'+('wav' if parts[0]=='TTS' else 'png'),parts[1]):return None
         return self.confined(self.outputs/parts[0]/parts[1],self.outputs/parts[0])
 
     def delete(self, chat, jobs=None, job_ids=()):
@@ -59,7 +59,7 @@ class ChatAssets:
             if request.get('asset'):assets.add(request['asset'])
             token=request.get('id')
             if not isinstance(token,str) or token not in tokens:continue
-            copy=self.confined(self.exports/(token+'.png'),self.exports)
+            copy=self.confined(self.exports/(token+('.wav' if request.get('type')=='voice' else '.png')),self.exports)
             sidecar=self.confined(copy.with_suffix('.meta'),self.exports)
             if sidecar.is_file():
                 try:record=json.loads(sidecar.read_text(encoding='utf-8'))
@@ -67,7 +67,7 @@ class ChatAssets:
                 if isinstance(record,dict) and isinstance(record.get('source'),str):assets.add(record['source'])
             files.update([copy,sidecar])
         # Workers stamp ownership before publication, so even a cancelled result is found.
-        for model in ('MOSS','Qwen-Image'):
+        for model in ('MOSS','Qwen-Image','TTS'):
             folder=self.outputs/model
             if not folder.exists():continue
             sidecars={sidecar for token in tokens for sidecar in folder.glob('*_'+token+'_*.meta')}
@@ -76,10 +76,10 @@ class ChatAssets:
                 try:record=json.loads(sidecar.read_text(encoding='utf-8'))
                 except (OSError,ValueError):continue
                 if isinstance(record,dict) and isinstance(record.get('owner'),dict) and record['owner'].get('scope')==self.scope:
-                    assets.add(model+'/'+sidecar.with_suffix('.png').name)
+                    assets.add(model+'/'+sidecar.with_suffix('.wav' if model=='TTS' else '.png').name)
             for token in tokens:
                 for path in folder.glob('*'+token+'*'):
-                    if re.fullmatch(r'\.?\d{8}-\d{6}_'+token+r'_[0-9a-f]{12}\.(?:png|meta)(?:\.tmp)?',path.name):
+                    if re.fullmatch(r'\.?\d{8}-\d{6}_'+token+r'_[0-9a-f]{12}\.(?:png|wav|meta)(?:\.(?:tmp|part))?',path.name):
                         files.add(self.confined(path,folder))
         for asset in assets:
             if asset in ownership and ownership[asset]!=self.scope:continue

@@ -7,12 +7,12 @@ const vm = require('node:vm');
 function harness(fail = false) {
   const elements = new Map();
   const element = id => {
-    if (!elements.has(id)) elements.set(id, {value:'',checked:false,disabled:false,innerHTML:'',append(){},addEventListener(type, callback){this[type]=callback;}});
+    if (!elements.has(id)) elements.set(id, {value:'',checked:false,disabled:false,innerHTML:'',append(){},querySelector(){return {insertAdjacentHTML(){}}},addEventListener(type, callback){this[type]=callback;}});
     return elements.get(id);
   };
   const profile = {enabled:false,instruct_model:'helper',image_model:'image',image_quality:'standard'};
   const S = {state:{chat:{current:'first',temporary:false,requests_profile:profile}},models:{providers:[{id:'helper',label:'Helper',installed:true,capabilities:['chat']}]}};
-  const context = {$:element,S,document:{createElement:()=>element('request-settings')},esc:v=>v,
+  const context = {OpenGymChatVoice:{fields:()=>'',populate(){}},$:element,S,document:{createElement:()=>element('request-settings')},esc:v=>v,
     action:fn=>fn(),toast(){},api:async (_route,data)=>{if(fail)throw new Error('Save failed');S.state.chat.requests_profile={...data};},poll:async()=>{}};
   const source = fs.readFileSync('app/web/chats.js','utf8');
   const start = source.indexOf('const chatRequestSettings=');

@@ -590,6 +590,20 @@ def router(studio):
         return PlainTextResponse(file.read_text(encoding="utf-8", errors="replace"),
             headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
+    @api.get('/voice/options')
+    def voice_options():
+        from app.voice_contacts import contacts
+        items=[]
+        for row in contacts():
+            item={key:row[key] for key in ('id','name','mode','languages')};item['avatar_url']=None
+            portrait=row.get('portrait') or {}
+            if portrait.get('local'):item['avatar_url']='/api/voice/contacts/'+quote(row['id'])+'/avatar'
+            elif portrait.get('model')=='Qwen-Image':
+                try:item['avatar_url']=media_url(output_path('Qwen-Image',portrait['file']))
+                except (HTTPException,KeyError):pass
+            items.append(item)
+        return {'items':items}
+
     @api.get("/voice/contacts")
     def voice_contacts():
         from app.voice_contacts import contacts

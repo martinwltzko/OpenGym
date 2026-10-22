@@ -120,3 +120,22 @@ body.conversation-open .toast{bottom:max(90px,calc(75px + env(safe-area-inset-bo
 #chat-messages .chat-live-picture{margin-top:12px;max-width:440px}
 #chat-messages .chat-live-picture img{display:block;width:100%;height:auto;max-height:45dvh;object-fit:contain;border-radius:12px;background:var(--bg)}
 #chat-messages .chat-live-picture small{display:block;margin-top:6px;color:var(--muted);font-size:11px}
+
+/* Desktop conversations use compact messages; phones keep their larger targets. */
+@media(min-width:761px) and (pointer:fine){
+ #conversation-stage .dm-header{min-height:64px;padding:8px 20px;gap:9px}
+ #conversation-stage :is(#chat-back,#coding-back,.thread-back){width:38px;height:38px;min-height:38px;flex-basis:38px;padding:8px}
+ #conversation-stage .thread-title-button .avatar{width:36px;height:36px;flex-basis:36px;font-size:16px}
+ #conversation-stage :is(.messages,.coding-messages){padding-block:16px;gap:10px}
+ #conversation-stage .message{padding:9px 13px;border-radius:15px;font-size:14px;line-height:1.55}
+ #conversation-stage .message pre{margin-block:8px;padding:10px;font-size:12px;line-height:1.5}
+ #conversation-stage .coding-run{gap:9px}
+ #conversation-stage .tool-event summary{min-height:36px;padding:8px 11px}
+ #conversation-stage .speak-message{min-height:24px;margin:4px 0 0;padding:3px 0}
+ #conversation-stage .message :is(.chat-inline-image,.rp-image,.chat-live-picture,.rp-live-picture){width:min(100%,240px);max-width:240px;margin-top:8px}
+ #conversation-stage .message :is(.chat-inline-image,.rp-image,.chat-live-picture,.rp-live-picture) img{display:block;width:100%;height:auto;max-height:min(240px,30dvh);object-fit:contain;border-radius:10px}
+ #conversation-stage .message-composer{margin-block:8px 12px;padding:5px 7px 5px 11px}
+ #conversation-stage .message-composer textarea{font-size:14px;min-height:26px;padding-block:4px}
+ #conversation-stage .message-composer .send-button{width:36px;height:36px;min-height:36px;min-width:36px;flex-basis:36px;padding:8px}
+ #conversation-stage .chat-voice-note{padding:10px;gap:8px;margin-top:8px;border-radius:15px}
+}

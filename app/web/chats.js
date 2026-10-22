@@ -51,20 +51,21 @@ renderConversationList = function(chat) {
   const items = chat.conversations || [];
   $('#conversation-list').innerHTML = items.length ? items.map(c => {
     const active = S.state.job.active && S.state.job.kind === 'chat' && chat.active_conversation === c.id;
-    return `<div class="conversation-item" data-chat-id="${esc(c.id)}"><button class="conversation-delete" data-delete-chat="${esc(c.id)}" aria-label="Gespräch löschen: ${esc(c.title)}">${icon('trash')}</button><button class="conversation-row" data-conversation="${esc(c.id)}"><span class="avatar qwen-avatar">${c.cover_url?`<img src="${esc(c.cover_url)}" alt="" loading="lazy">`:c.temporary?'◌':'Q'}</span><span class="conversation-copy"><strong translate="no">${esc(c.title === 'New conversation' ? 'Neues Gespräch' : c.title)}</strong><span class="${active ? 'typing' : ''}">${c.temporary ? '<b class="temporary-badge">Temporär</b> · ' : ''}${esc(active ? 'Qwen schreibt …' : c.preview.replace(/\*\*/g, ''))}</span></span><time>${c.updated_at ? esc(age(c.updated_at)) : ''}</time></button></div>`;
+    return `<div class="conversation-item" data-chat-id="${esc(c.id)}"><button class="conversation-delete" data-delete-chat="${esc(c.id)}" aria-label="Gespräch löschen: ${esc(c.title)}">${icon('trash')}</button><button class="conversation-row" data-conversation="${esc(c.id)}"><span class="avatar qwen-avatar">${OpenGymChatVoice.avatar(c.voice_contact,c.cover_url,c.temporary?'◌':'Q')}</span><span class="conversation-copy"><strong translate="no">${esc(c.title === 'New conversation' ? 'Neues Gespräch' : c.title)}</strong><span class="${active ? 'typing' : ''}">${c.temporary ? '<b class="temporary-badge">Temporär</b> · ' : ''}${esc(active ? 'Qwen schreibt …' : c.preview.replace(/\*\*/g, ''))}</span></span><time>${c.updated_at ? esc(age(c.updated_at)) : ''}</time></button></div>`;
   }).join('') : '<div class="empty"><h3>Keine Gespräche</h3></div>';
 };
 const baseRenderChat = renderChat;
 const chatRequestSettings=document.createElement('div');
 chatRequestSettings.className='chat-request-settings';
 chatRequestSettings.innerHTML=`<label class="chat-request-check"><input type="checkbox" id="chat-requests-enabled">Bildanfragen erlauben</label><label>Instruct-Modell<select id="chat-instruct-model"></select></label><label>Bildmodell<select id="chat-image-model"></select></label><label>Bildqualität<select id="chat-image-quality"><option value="standard">Standard · 1024 px · 50 Schritte</option><option value="compact">Kompakt · 768 px · 50 Schritte</option><option value="draft">Entwurf · 512 px · 20 Schritte</option></select></label><p class="form-hint">Nur auf ausdrücklichen Bildwunsch. Pro Gespräch gespeichert; in temporären Chats deaktiviert.</p><button type="button" class="secondary" id="chat-requests-save">Anfragen speichern</button>`;
+chatRequestSettings.querySelector('#chat-requests-save').insertAdjacentHTML('beforebegin',OpenGymChatVoice.fields('chat'));
 $('#dm-thread-screen .chat-settings').append(chatRequestSettings);
 let chatRequestsSignature='',chatRequestsSaving=false,chatRequestsDirty=false,chatRequestsIdentity=null;
 chatRequestSettings.addEventListener('change',()=>{chatRequestsDirty=true;});
 $('#chat-requests-save').onclick=()=>action(async()=>{
   const identity=S.state.chat.current;chatRequestsSaving=true;$('#chat-requests-save').disabled=true;
   try{await api('chat/requests',{conversation:identity,enabled:$('#chat-requests-enabled').checked,
-    instruct_model:$('#chat-instruct-model').value,image_model:$('#chat-image-model').value,image_quality:$('#chat-image-quality').value});
+    instruct_model:$('#chat-instruct-model').value,image_model:$('#chat-image-model').value,image_quality:$('#chat-image-quality').value,voice_enabled:$('#chat-voice-enabled').checked,voice_contact:$('#chat-voice-contact').value,voice_model:$('#chat-voice-model').value});
     chatRequestsDirty=false;chatRequestsSignature='';await poll(true);toast('Gespeichert.');
   }finally{chatRequestsSaving=false;$('#chat-requests-save').disabled=false;if(S.state?.chat)renderChatRequests(S.state.chat);}
 });
@@ -76,16 +77,19 @@ function renderChatRequests(chat){
   const providers=S.models.providers.map(({id,label,installed,capabilities})=>({id,label,installed,capabilities}));
   const signature=JSON.stringify([chat.current,profile,chat.temporary,providers]);
   if(signature===chatRequestsSignature)return;chatRequestsSignature=signature;
-  for(const [id,key,role] of [['#chat-instruct-model','instruct_model','chat'],['#chat-image-model','image_model','text_to_image']]){
+  for(const [id,key,role] of [['#chat-instruct-model','instruct_model','chat'],['#chat-image-model','image_model','text_to_image'],['#chat-voice-model','voice_model','speech']]){
     const select=$(id);select.innerHTML=S.models.providers.filter(p=>p.installed&&p.capabilities.includes(role)).map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');select.value=profile[key];
   }
   $('#chat-requests-enabled').checked=profile.enabled&&!chat.temporary;
   $('#chat-image-quality').value=profile.image_quality||'standard';
   $('#chat-requests-enabled').disabled=chat.temporary;
+  $('#chat-voice-enabled').checked=profile.voice_enabled===true&&!chat.temporary;$('#chat-voice-enabled').disabled=chat.temporary;
+  $('#chat-voice-contact').value=profile.voice_contact||'';
+  OpenGymChatVoice.populate(chatRequestSettings,profile.voice_contact);
 }
 renderChat = function(chat, force = false) {
   if(chat.private&&!window.OpenGymPrivacy?.hasKey('chat:'+chat.current)){chat.locked=true;chat.messages=[];chat.requests_profile=null;chat.export_file=null;chat.detail='';}
-  for(const item of chat.conversations||[])if(item.private&&!window.OpenGymPrivacy?.hasKey('chat:'+item.id)){item.locked=true;item.title=item.public_name||'Geschützter Chat';item.preview='Mit PIN entsperren';}
+  for(const item of chat.conversations||[])if(item.private&&!window.OpenGymPrivacy?.hasKey('chat:'+item.id)){item.locked=true;item.voice_contact=null;item.title=item.public_name||'Geschützter Chat';item.preview='Mit PIN entsperren';}
   if(chat.locked){
     chatRequestsDirty=false;chatRequestsIdentity=null;chatRequestsSignature='';
     $('#chat-messages').replaceChildren();$('#chat-input').value='';
@@ -94,6 +98,7 @@ renderChat = function(chat, force = false) {
     force=true;
   }
   const wasAtEnd=$('#chat-messages').scrollHeight-$('#chat-messages').scrollTop-$('#chat-messages').clientHeight<90;
+  const voicePlayers=OpenGymChatVoice.capture($('#chat-messages'));
   baseRenderChat(chat, force);
   temporaryNotice.hidden = !chat.temporary;
   if (chat.temporary && !chat.messages.length) $('#chat-detail').textContent = '';
@@ -102,31 +107,38 @@ renderChat = function(chat, force = false) {
   for(const [index,message] of chat.messages.entries()){
     const bubble=messages.children[index];if(!bubble)continue;
     const live=S.state?.job.active&&message.requests?.some(r=>r.job_id===S.state.job.id&&r.status==='running')?S.state.job.preview:null;
-    const signature=JSON.stringify([message.requests,message.request_error,live]);
+    const voiceJob=S.state?.job.active&&message.requests?.some(r=>r.type==='voice'&&r.job_id===S.state.job.id)?[S.state.job.id,S.state.job.progress,S.state.job.description]:null;
+    const signature=JSON.stringify([message.requests,message.request_error,live,voiceJob]);
     if(bubble.dataset.requests===signature)continue;bubble.dataset.requests=signature;
     const oldPreview=bubble.querySelector('[data-chat-preview]');
     bubble.querySelector('.chat-request-block')?.remove();
     if(!message.requests?.length&&!message.request_error)continue;
     const block=document.createElement('div');block.className='chat-request-block';
-    block.innerHTML=(message.requests||[]).map(r=>r.url?`<button type="button" class="chat-inline-image" data-chat-image="${esc(r.id)}" aria-label="Bild öffnen"><img src="${esc(r.url)}" alt="${esc(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
+    block.innerHTML=(message.requests||[]).map(r=>r.type==='voice'?OpenGymChatVoice.card(r,S.state?.job):r.url?`<button type="button" class="chat-inline-image" data-chat-image="${esc(r.id)}" aria-label="Bild öffnen"><img src="${esc(r.url)}" alt="${esc(r.prompt)}" width="512" height="512" loading="lazy"></button>`:
       `${live&&r.job_id===S.state.job.id?`<div class="chat-live-picture"><img data-chat-preview src="${esc(live.url)}" width="512" height="512" alt="Live-Vorschau"><small>Schritt ${live.step} / ${live.total}</small></div>`:''}<div class="chat-image-status">${icon('image')}<span>${esc({queued:'Bild eingereiht',running:'Bild wird erzeugt …',failed:'Bildanfrage fehlgeschlagen',cancelled:'Abgebrochen',interrupted:'Unterbrochen'}[r.status]||r.status)}</span>${r.job_id&&['queued','running'].includes(r.status)?`<button type="button" class="text-button" data-chat-image-stop="${esc(r.job_id)}">Stoppen</button>`:''}</div>`).join('')+(message.request_error?`<small>${esc(message.request_error)}</small>`:'');
     const newPreview=block.querySelector('[data-chat-preview]');
     if(oldPreview&&newPreview){oldPreview.src=newPreview.getAttribute('src');newPreview.replaceWith(oldPreview);}
     bubble.append(block);
   }
+  const speaker=chat.conversations?.find(c=>c.id===chat.current);
+  const avatar=$('#dm-thread-screen .qwen-avatar');if(avatar)avatar.innerHTML=OpenGymChatVoice.avatar(speaker?.voice_contact,speaker?.cover_url);
+  OpenGymChatVoice.restore(messages,voicePlayers);
   if(wasAtEnd)messages.scrollTop=messages.scrollHeight;
 };
 $('#chat-messages').addEventListener('click',e=>{
+  const voiceStop=e.target.closest('[data-voice-stop]');if(voiceStop)action(async()=>{await api('cancel',{id:voiceStop.dataset.voiceStop});await poll(true)});
   const image=e.target.closest('[data-chat-image]');
   if(image){const r=S.state.chat.messages.flatMap(m=>m.requests||[]).find(r=>r.id===image.dataset.chatImage);if(r)window.OpenGymImageViewer.open({...r,model:'Chat'});}
   const cancel=e.target.closest('[data-chat-image-stop]');if(cancel)action(async()=>{await api('cancel',{id:cancel.dataset.chatImageStop});await poll(true)});
 });
 
+document.addEventListener('opengym:voice-options',()=>{conversationSignature='';if(S.state?.chat)renderChat(S.state.chat);});
+
 async function confirmDeleteChat(identity) {
   const conversation = S.state?.chat.conversations.find(c => c.id === identity);
   if (!conversation) return;
   deletingChat = identity;
-  $('#delete-chat-description').textContent = `„${conversation.title === 'New conversation' ? 'Neues Gespräch' : conversation.title}“, der Verlauf und alle in diesem Gespräch erzeugten Bilder werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`;
+  $('#delete-chat-description').textContent = `„${conversation.title === 'New conversation' ? 'Neues Gespräch' : conversation.title}“, der Verlauf und alle in diesem Gespräch erzeugten Bilder und Sprachnachrichten werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`;
   deleteDialog.showModal();
 }
 threadDelete.onclick = () => confirmDeleteChat(S.state.chat.current);
@@ -177,7 +189,7 @@ document.addEventListener('opengym:privacy-change',()=>{S.chatRevision='';conver
 document.addEventListener('opengym:privacy-lock',event=>{
   if(event.detail.scope.startsWith('chat:')){
     const identity=event.detail.scope.slice(5),item=S.state?.chat.conversations.find(row=>row.id===identity);
-    if(item){item.locked=true;item.title=item.public_name||'Geschützter Chat';item.preview='Mit PIN entsperren';}
+    if(item){item.locked=true;item.voice_contact=null;item.title=item.public_name||'Geschützter Chat';item.preview='Mit PIN entsperren';}
     const row=document.querySelector(`[data-conversation="${identity}"]`);
     if(row){row.querySelector('strong').textContent=item?.public_name||'Geschützter Chat';row.querySelector('.conversation-copy>span').textContent='Mit PIN entsperren';}
   }

@@ -90,17 +90,17 @@ class PrivacyService:
                 if request.get('asset') and ownership.get(request['asset'],scope)==scope:assets.add(request['asset'])
                 token=request.get('id')
                 if isinstance(token,str) and re.fullmatch('[0-9a-f]{32}',token):
-                    paths.update(directory/(token+suffix) for suffix in ('.png','.meta'))
+                    paths.update(directory/(token+suffix) for suffix in ('.png','.wav','.meta'))
                     # Include a cancelled publication that never reached the ownership ledger.
-                    for model in ('MOSS','Qwen-Image'):
+                    for model in ('MOSS','Qwen-Image','TTS'):
                         for sidecar in (root/'outputs'/model).glob('*_'+token+'_*.meta'):
                             self.vault.relative(sidecar)
                             try:record=json.loads(sidecar.read_text(encoding='utf-8'))
                             except (OSError,ValueError):continue
-                            if record.get('owner',{}).get('scope')==scope:assets.add(model+'/'+sidecar.with_suffix('.png').name)
+                            if record.get('owner',{}).get('scope')==scope:assets.add(model+'/'+sidecar.with_suffix('.wav' if model=='TTS' else '.png').name)
         for asset in assets:
             parts=str(asset).split('/')
-            if len(parts)!=2 or parts[0] not in ('MOSS','Qwen-Image') or not re.fullmatch(r'[A-Za-z0-9_-]+\.png',parts[1]):continue
+            if len(parts)!=2 or parts[0] not in ('MOSS','Qwen-Image','TTS') or not re.fullmatch(r'[A-Za-z0-9_-]+\.'+('wav' if parts[0]=='TTS' else 'png'),parts[1]):continue
             path=root/'outputs'/asset;paths.update((path,path.with_suffix('.meta')))
         # The identity never contains a user-controlled path.
         identity=scope.split(':')[1]
@@ -136,7 +136,7 @@ class PrivacyService:
         with groups.store.connect() as db:
             db.execute('UPDATE gallery_groups SET name=? WHERE id IN (SELECT group_id FROM gallery_chat_groups WHERE scope=?)',(LOCKED_TITLE,scope))
             db.execute('UPDATE gallery_chat_groups SET title=? WHERE scope=?',(LOCKED_TITLE,scope))
-            private_images=[path.relative_to(self.vault.root/'outputs').as_posix() for path in paths if path.suffix=='.png']
+            private_images=[path.relative_to(self.vault.root/'outputs').as_posix() for path in paths if path.suffix in ('.png','.wav')]
             db.executemany('UPDATE gallery_groups SET name=? WHERE id IN (SELECT group_id FROM gallery_members WHERE image=?)',[(LOCKED_TITLE,asset) for asset in private_images])
         service.store.compact_storage()
         if groups.store.path.resolve()!=service.store.path.resolve():groups.store.compact_storage()

@@ -4,13 +4,13 @@ import uuid
 from types import SimpleNamespace
 
 from app.model_tasks import ModelTasks, IMAGE_QUALITY
-from app.paths import PROJECT
+from app.chat_voice import settings as voice_settings
 
 
 class ConversationRequests:
     def __init__(self, chat, models, prepare):
         self.chat,self.models=chat,models
-        self.tasks=ModelTasks(SimpleNamespace(id='chat',root=PROJECT,outputs=chat.directory,
+        self.tasks=ModelTasks(SimpleNamespace(id='chat',root=chat.directory.parent.parent,outputs=chat.directory,
             media_prefix='/api/media/Qwen/',models=models,prepare=prepare))
         for identity,conversation in chat.conversations.items():
             requests=[r for m in conversation['messages'] for r in m.get('requests',[]) if r.get('url')]
@@ -21,6 +21,7 @@ class ConversationRequests:
         profile=copy.deepcopy(conversation.get('requests_profile',{
             'enabled':False,'instruct_model':defaults['orchestration'],'image_model':defaults['text_to_image']}))
         profile.setdefault('image_quality','standard')
+        profile.setdefault('voice_enabled',False);profile.setdefault('voice_contact',None);profile.setdefault('voice_model',defaults.get('speech'))
         return profile
 
     def configure(self, identity, data):
@@ -32,14 +33,15 @@ class ConversationRequests:
                 raise ValueError('Bitte zuerst die laufende Antwort abschließen oder stoppen.')
             profile={'enabled':data.get('enabled') is True,'instruct_model':data.get('instruct_model'),
                 'image_model':data.get('image_model'),'image_quality':data.get('image_quality','standard')}
+            profile.update(voice_settings(data,self.models.snapshot()['defaults'],self.models))
             if profile['image_quality'] not in IMAGE_QUALITY:raise ValueError('Ungültige Bildqualität.')
             for key,role in [('instruct_model','chat'),('image_model','text_to_image')]:
                 if not profile[key]:raise ValueError('Bitte ein lokales Modell wählen.')
                 self.models.spec(role,profile[key])
-                if profile['enabled'] and not self.models.engine(role,profile[key]).installed():
+                if (profile['enabled'] or (key=='instruct_model' and profile['voice_enabled'])) and not self.models.engine(role,profile[key]).installed():
                     raise ValueError('Bitte zuerst die gewählten Modelle installieren.')
-            if profile['enabled'] and conversation.get('temporary'):
-                raise ValueError('Bildanfragen benötigen ein gespeichertes Gespräch.')
+            if (profile['enabled'] or profile['voice_enabled']) and conversation.get('temporary'):
+                raise ValueError('Bild- und Sprachanfragen benötigen ein gespeichertes Gespräch.')
             conversation['requests_profile']=profile;self.chat._changed(identity)
             return self.chat.snapshot(identity)
 
@@ -48,20 +50,22 @@ class ConversationRequests:
             conversation=self.chat.conversations.get(identity)
             if not conversation or conversation.get('temporary') or identity in self.chat.deleting:return
             profile=self.profile(conversation)
-        if not profile['enabled']:return
-        try:
-            requests=self.tasks.plan_image(profile['instruct_model'],user,answer['content'],job)
-            for request in requests:self.enqueue(identity,answer,profile,request)
-        except Exception as error:
-            job.check()
-            with self.chat.lock:
-                answer['request_error']=str(error)[:200];self.chat._changed(identity)
+        for enabled,planner in [(profile['enabled'],'plan_image'),(profile.get('voice_enabled'),'plan_voice')]:
+            if not enabled:continue
+            try:
+                requests=getattr(self.tasks,planner)(profile['instruct_model'],user,answer['content'],job)
+                for request in requests:self.enqueue(identity,answer,profile,request)
+            except Exception as error:
+                job.check()
+                with self.chat.lock:
+                    answer['request_error']=str(error)[:200];self.chat._changed(identity)
 
     def enqueue(self, identity, answer, profile, request):
         with self.chat.jobs.lock:
             return self._enqueue_locked(identity,answer,profile,request)
 
     def _enqueue_locked(self, identity, answer, profile, request):
+        profile=copy.deepcopy(profile);request=copy.deepcopy(request);voice=request.get('type')=='voice'
         token=uuid.uuid4().hex
         item=dict(request,id=token,status='queued')
         with self.chat.lock:
@@ -74,8 +78,10 @@ class ConversationRequests:
                 with self.chat.lock:
                     if identity not in self.chat.conversations:return
                     item['status']='running';self.chat._changed(identity)
-                result=self.tasks.image(profile['image_model'],request['prompt'],job,token,
-                    group=('chat:'+identity,self.chat.conversations[identity]['title']),quality=profile.get('image_quality','standard'))
+                group=('chat:'+identity,self.chat.conversations[identity]['title'])
+                if voice:result=self.tasks.voice(profile['voice_model'],profile['voice_contact'],request,job,token,group=group)
+                else:result=self.tasks.image(profile['image_model'],request['prompt'],job,token,
+                    group=group,quality=profile.get('image_quality','standard'))
                 with self.chat.lock:item.update(result,status='complete');self.chat._changed(identity)
             except Exception as error:
                 with self.chat.lock:
@@ -83,7 +89,7 @@ class ConversationRequests:
                     self.chat._changed(identity)
                 raise
         try:
-            result=self.chat.jobs.submit('Chat · Bild','Geschützter Chat' if self.chat.privacy and self.chat.privacy.protected('chat:'+identity) else self.chat.conversations[identity]['title'],0,work,lambda:None,on_cancel=cancelled)
+            result=self.chat.jobs.submit('Chat · Sprachnachricht' if voice else 'Chat · Bild','Geschützter Chat' if self.chat.privacy and self.chat.privacy.protected('chat:'+identity) else self.chat.conversations[identity]['title'],0,work,lambda:None,kind='audio' if voice else 'image',on_cancel=cancelled)
             with self.chat.lock:item['job_id']=result.get('submission',result)['id'];self.chat._changed(identity)
             if self.chat.privacy:self.chat.privacy.register_job(item['job_id'],'chat:'+identity)
         except Exception as error:

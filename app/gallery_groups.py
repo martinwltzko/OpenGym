@@ -73,6 +73,29 @@ class GalleryGroups:
             db.execute('INSERT INTO gallery_members VALUES (?,?)',(image,identity))
         return identity
 
+    def assign_voice(self, scope, title, asset):
+        if not re.fullmatch(r'(?:chat|roleplay):[a-f0-9]{32}',scope) or not re.fullmatch(r'TTS/[A-Za-z0-9_-]+\.wav',asset):raise ValueError('Ungültige Sprachzuordnung.')
+        from app.paths import OUTPUTS
+        path=(OUTPUTS/asset).resolve()
+        if path.parent!=(OUTPUTS/'TTS').resolve() or not path.is_file():raise ValueError('Sprachnachricht nicht verfügbar.')
+        from app.privacy import get_vault
+        vault=get_vault(OUTPUTS.parent);title='Geschützter Chat' if vault.protected(scope) else str(title).strip()[:80] or 'Chat'
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM gallery_chat_assets WHERE image=?',(asset,)).fetchone():return
+            db.execute('INSERT INTO gallery_chat_assets VALUES (?,?)',(asset,scope))
+            row=db.execute('SELECT group_id,title FROM gallery_chat_groups WHERE scope=?',('voice:'+scope,)).fetchone()
+            if row:
+                identity,old=row
+                db.execute('UPDATE gallery_groups SET name=? WHERE id=? AND name=?',(title,identity,old))
+                db.execute('UPDATE gallery_chat_groups SET title=? WHERE scope=?',(title,'voice:'+scope))
+            else:
+                identity=uuid.uuid4().hex
+                db.execute('INSERT INTO gallery_groups VALUES (?,?,?)',(identity,title,time.time()))
+                db.execute('INSERT INTO gallery_chat_groups VALUES (?,?,?)',('voice:'+scope,title,identity))
+            if not db.execute('SELECT 1 FROM gallery_members WHERE image=?',(asset,)).fetchone():db.execute('INSERT INTO gallery_members VALUES (?,?)',(asset,identity))
+        return identity
+
     @staticmethod
     def _ordered(items, ranks):
         # New generations stay at the front; saved items retain the user's order.

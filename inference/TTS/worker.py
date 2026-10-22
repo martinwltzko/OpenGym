@@ -1,4 +1,5 @@
 """One local voice request. Exiting releases the complete TTS CUDA context."""
+import io
 import json
 import os
 import re
@@ -8,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT.parents[1]))
 
 
 def report(progress, description):
@@ -15,7 +17,7 @@ def report(progress, description):
 
 
 def main():
-    request = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    request = json.loads(sys.stdin.read() if sys.argv[1]=='-' else Path(sys.argv[1]).read_text(encoding='utf-8'))
     started = time.monotonic()
     report(.05, "Lade Qwen3 TTS …")
     import soundfile as sf
@@ -62,6 +64,8 @@ def main():
         many = len(batch) > 1
         common = {"text": [r["text"] for _,r in batch] if many else item["text"],
                   "language": [r["language"] for _,r in batch] if many else item["language"]}
+        if request.get('owner') and request['owner']['scope'].startswith(('chat:','roleplay:')):
+            common['max_new_tokens']=384  # 12 Hz: a small margin above 30 s; publication rejects overlong WAVs.
         if item.get("is_preview"):
             common["max_new_tokens"] = 192
         with torch.inference_mode():
@@ -82,15 +86,14 @@ def main():
         for audio_index,(index,item) in enumerate(batch):
             name = datetime.now().strftime("%Y%m%d-%H%M%S") + "_" + request["id"][:10] + (f"_{index}" if len(items)>1 else "")
             path = output / (name + ".wav")
-            temporary = output / (name + ".wav.part")
-            sf.write(temporary, wavs[audio_index], rate, format="WAV")
+            buffer=io.BytesIO();sf.write(buffer,wavs[audio_index],rate,format='WAV')
             metadata = {"schema": "opengym.voice.v1", "model": names[item["mode"]],
                 "created_at": datetime.now().astimezone().isoformat(), "duration": round(len(wavs[audio_index])/rate, 2),
                 "sample_rate": rate, "seconds": round(time.monotonic()-started, 2),
                 **{key: value for key, value in item.items() if key not in ("id", "preview_speakers", "preview_items", "batch_items", "model_paths")},
                 "speaker": item["speaker"] if item["mode"] == "preset" else None}
-            path.with_suffix(".meta").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(temporary, path)
+            from app.voice_output import publish_voice
+            path=publish_voice(buffer.getvalue(),metadata,output,owner=request.get('owner'),name=name,root=ROOT.parents[1])
             clip={"path": str(path), "metadata": metadata}
             clips.append(clip)
             if request.get('batch_items'): print('OPENGYM_CLIP '+json.dumps(clip),flush=True)

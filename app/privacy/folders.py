@@ -199,6 +199,7 @@ class FolderPrivacy:
         if detail:
             folder.update(detail,privacy_scope=detail['scope'],privacy_scopes=[detail['scope']])
         else:
+            folder['kind']='speech' if folder['images'] and all(asset.startswith('TTS/') for asset in folder['images']) else 'images'
             scopes=list(dict.fromkeys(scope for asset in folder['images'] if (scope:=self.vault.scope_for(self.vault.root/'outputs'/asset))))
             folder.update(private=bool(scopes),locked=any(not self.vault.allowed(scope) for scope in scopes),
                           privacy_scope=scopes[0] if scopes else 'space:'+folder['id'],privacy_scopes=scopes)

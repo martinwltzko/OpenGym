@@ -143,7 +143,7 @@ class ProtectionManagement:
                     groups=self.privacy.folders.groups;outputs=self.vault.root/'outputs'
                     with self.vault.connect() as db:paths={self.vault.root/row[0] for row in db.execute('SELECT path FROM protected_files WHERE scope=?',(scope,))}
                     for path in paths:
-                        if path.suffix=='.png' and path.parent.name in ('MOSS','Qwen-Image'):members.add(path.relative_to(outputs).as_posix())
+                        if (path.suffix=='.png' and path.parent.name in ('MOSS','Qwen-Image')) or (path.suffix=='.wav' and path.parent.name=='TTS'):members.add(path.relative_to(outputs).as_posix())
                     with groups.store.connect() as db:
                         members.update(row[0] for row in db.execute('SELECT image FROM gallery_chat_assets WHERE scope=?',(scope,)))
                     from app.thumbnails import ThumbnailStore
@@ -158,10 +158,10 @@ class ProtectionManagement:
                             cover=outputs/record['cover']
                             if self.vault.scope_for(cover) in (None,scope):paths.update((cover,cover.with_suffix('.meta')))
                         # An inherited chat folder may be deleted without decrypting its metadata.
-                        token=re.search(r'_([a-f0-9]{32})_[a-f0-9]{12}\.png$',path.name)
+                        token=re.search(r'_([a-f0-9]{32})_[a-f0-9]{12}\.(?:png|wav)$',path.name)
                         owner=self.vault.scope_for(path)
                         if token and owner:
-                            copy=outputs/('Qwen' if owner.startswith('chat:') else 'plugins/roleplay')/(token[1]+'.png')
+                            copy=outputs/('Qwen' if owner.startswith('chat:') else 'plugins/roleplay')/(token[1]+path.suffix)
                             if self.vault.scope_for(copy)==owner:paths.update((copy,copy.with_suffix('.meta')))
                     label=self.vault.label(scope)
                     if label.get('cover_file'):paths.add(self.cover_file(label['cover_file'],referenced=False))

@@ -155,3 +155,5 @@ Die Modell-Installer setzen Downloads fort und prüfen die Gewichte. Downloads l
 OpenCode wird bei Bedarf mit `inference/OpenCode/install.ps1` lokal installiert. Der Installer lädt ausschließlich das gepinnte offizielle Windows-Archiv mit maximal 8 MB/s und prüft SHA-256. Beim Umzug auf einen anderen PC müssen registrierte externe Projektpfade neu ausgewählt werden.
 
 Modellinformationen und Lizenzen: [LLM](inference/LLM/README.md), [MOSS](inference/MOSS/README.md), [Qwen-Image](inference/Qwen-Image/README.md), [TTS](inference/TTS/README.md).
+
+Sprachnachrichten und Sprecherbilder in Chat und Rollenspiel: [Anleitung](docs/CHAT-VOICE.md).
