@@ -37,6 +37,13 @@ Download anhand von Größe und SHA-256 geprüft. Vorhandene fertige Dateien wer
 Größe übersprungen. Abweichende Dateien werden nicht gelöscht oder überschrieben. Der Fortschrittsstatus
 liegt unter `data/monitoring/deepseek-transfer.json`; Inferenz wird dadurch nicht gestartet.
 
+Verbindungsaufbau und Stillstand haben Zeitlimits von 30 bzw. 90 Sekunden. Nach einem
+Übertragungsfehler werden bis zu sechs Versuche ab der inzwischen tatsächlich gespeicherten
+Byteposition unternommen; Teil-Dateien bleiben auch nach endgültigem Fehlschlag erhalten.
+Der Status wird während des Transfers alle zehn Sekunden aktualisiert und nennt Prozess,
+Datei, Versuch und empfangene Bytes. Unter Windows wird die Länge offener Teil-Dateien direkt
+ermittelt, weil Verzeichnisangaben während des Schreibens veraltet sein können.
+
 ## Modelle und Verhalten
 
 - **Laya:** Englisches Entscheidungsmodell mit `decision`-Fähigkeit. Kein Chatmodell und kein Ersatz
