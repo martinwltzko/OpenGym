@@ -27,6 +27,7 @@ def asks_for_image(text):
 
 def image_request(text):
     """An instruct model may request one image or no action, with no extra fields."""
+    text = re.sub(r'\A\s*<think>.*?</think>\s*', '', text, count=1, flags=re.S)
     text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text.strip(), flags=re.I)
     value = json.loads(text)
     if not isinstance(value, dict) or set(value) != {'requests'} or not isinstance(value['requests'], list) or len(value['requests']) > 1:
@@ -81,7 +82,9 @@ class ModelTasks:
         if not engine.installed(): raise ValueError('Bitte zuerst ein lokales Textmodell installieren.')
         result=[]; context=TaskContext(job,label)
         update=lambda text,stats: result.append(text) if stats['status']=='complete' else None
-        options={'response_format':{'type':'json_schema','json_schema':{'name':'local_task','strict':True,'schema':schema}}} if schema else {}
+        # Instruct tasks also work on local backends without grammar-constrained decoding.
+        # Their JSON is still strictly validated before any image request is admitted.
+        options={'response_format':{'type':'json_schema','json_schema':{'name':'local_task','strict':True,'schema':schema}}} if schema and getattr(engine,'supports_json_schema',True) else {}
         if hasattr(engine,'generate_background'):
             try: engine.generate_background(messages,max_tokens,context,update,**options)
             finally:

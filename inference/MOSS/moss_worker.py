@@ -53,6 +53,7 @@ for line in sys.stdin:
 
         with contextlib.redirect_stdout(sys.stderr):
             def encrypted_publish(images,record):
+                record['preview_token']=request_id
                 pairs=[publish_image(image,'MOSS',record,owner=owner) for image in images]
                 return [pair[0] for pair in pairs],pairs[0][1]
             paths, metadata, message = runner.generate(request["model"], GenerationConfig(**request["config"]), progress,
@@ -64,6 +65,7 @@ for line in sys.stdin:
             if not folder.is_relative_to(request_staging.resolve()) or any(Path(path).resolve().parent != folder for path in paths):
                 raise RuntimeError("Invalid MOSS output folder.")
             record = json.loads(Path(metadata).read_text(encoding="utf-8"))
+            record['preview_token']=request_id
             published, sidecars = [], []
             for path in paths:
                 saved, sidecar = publish_image(path, "MOSS", record,owner=owner)

@@ -1,8 +1,16 @@
-# PIN-Schutz für einzelne Chats
+# PIN-Schutz für Chats und Spaces-Ordner
 
 Im normalen Chat und im Rollenspiel öffnet ein Klick auf den Gesprächstitel die Einstellungen. **Mit PIN schützen** verschlüsselt den gewählten Chat einschließlich seiner erzeugten Bilder. Andere Chats bleiben unverändert. Temporäre Chats werden weiterhin nicht gespeichert.
 
-Verwende mindestens acht Zeichen, besser eine lange, eindeutige Passphrase. Es gibt keine PIN-Wiederherstellung und keinen Ersatzschlüssel. Ohne PIN ist auch eine Sicherung der verschlüsselten Dateien nicht lesbar.
+Neue PINs bestehen aus genau vier Ziffern, auch mit führenden Nullen. Es gibt keine Wiederholungs- oder Stärkeprüfung. Bestehende Chats mit längeren PINs oder Passphrasen lassen sich unverändert entsperren. Es gibt keine PIN-Wiederherstellung und keinen Ersatzschlüssel.
+
+## Spaces-Ordner
+
+Öffne einen Bilder-, Musik-, Sound- oder Sprache-Ordner und wähle das Schloss **PIN-Schutz** neben dem Ordnernamen. Geschützt werden die enthaltenen Ausgabedateien, ihre `.meta`-Dateien, Thumbnails, vorhandene KI-Cover und zugeordnete Chat- oder Image-Batch-Ausgabekopien. Auch der Ordnername wird verschlüsselt gespeichert. Andere Ordner bleiben unverändert. Gesperrte Ordner bleiben als neutrale Karte sichtbar; ihre Inhalte werden erst nach der PIN-Eingabe geladen. Audiodateien werden wie Bilder im Browser entschlüsselt.
+
+Ein Ordner mit bereits geschützten Chat-Bildern verwendet deren bestehenden Chat-PIN. Zwei unabhängige PINs werden nicht übereinandergelegt. Zum Verschieben einzelner Medien zwischen Ordnern muss der eigene Ordner-PIN-Schutz zunächst entfernt werden. **Gruppe auflösen** entfernt nach Bestätigung auch diesen Schutz und stellt die Medien wieder in der Gesamtansicht bereit. **Bild/Audio löschen** entfernt die Datei weiterhin vom Datenträger.
+
+Image-Batch-Ergebnisse werden automatisch gemeinsam gruppiert. Wird dieser Ordner geschützt, verschwinden vorhandene unverschlüsselte ZIP-Caches. Ein anschließend bewusst gestarteter ZIP-Download wird nur im Arbeitsspeicher entschlüsselt zusammengestellt. Hochgeladene Ausgangsbilder und der unabhängige Plugin-Batch-Auftrag werden dadurch nicht verschlüsselt; der Schutz gilt den gewählten Ausgaben und ihren Kopien.
 
 ## Auf dem Gerät
 
@@ -32,7 +40,7 @@ Wird die erstmalige Verschlüsselung durch einen Schreibfehler oder einen Neusta
 
 ## English
 
-Open a conversation's title menu and choose **Protect with a PIN**. Protection applies to that chat and its generated images, including roleplay memory. Use at least eight characters, preferably a strong passphrase. There is no recovery mechanism for a forgotten PIN.
+Open a conversation's title menu and choose **Protect with a PIN**. Protection applies to that chat and its generated images, including roleplay memory. In Spaces, the lock beside an open folder's name protects its output media, metadata, thumbnails, covers and associated output copies. New PINs use exactly four digits without confirmation or strength checks. Existing passphrases still work. There is no recovery mechanism for a forgotten PIN.
 
 The PIN stays in your browser. Images are encrypted on disk and decrypted on the viewing device after unlocking. Each browser unlocks separately for 15 minutes; reloading locks it again. PINs and keys are never placed in browser storage. Use localhost or Tailscale HTTPS.
 

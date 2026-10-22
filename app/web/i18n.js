@@ -3,6 +3,18 @@
 (() => {
   'use strict';
   const entries = `
+Geschützter Ordner|Geschützter Ordner|Protected folder
+PIN-Schutz|PIN-Schutz|PIN protection
+Bilder auswählen|Bilder auswählen|Choose images
+Ein eigener Auftrag pro Bild · bis zu 20 Bilder|Ein eigener Auftrag pro Bild · bis zu 20 Bilder|One separate request per image · up to 20 images
+Bearbeitungsmodell|Bearbeitungsmodell|Editing model
+Prompt für alle Bilder|Prompt für alle Bilder|Prompt for all images
+Zufälliger Seed pro Bild|Zufälliger Seed pro Bild|Random seed per image
+Bilder einreihen|Bilder einreihen|Queue images
+Bilder und Ergebnisse|Bilder und Ergebnisse|Images and results
+Zum Beispiel: Verwandle die Szene in eine winterliche Landschaft.|Zum Beispiel: Verwandle die Szene in eine winterliche Landschaft.|For example: Turn the scene into a winter landscape.
+Jedes Bild wird einzeln mit demselben Prompt bearbeitet. Originale bleiben erhalten.|Jedes Bild wird einzeln mit demselben Prompt bearbeitet. Originale bleiben erhalten.|Each image is edited separately with the same prompt. Originals are preserved.
+Bitte zuerst ein lokales Bearbeitungsmodell installieren.|Bitte zuerst ein lokales Bearbeitungsmodell installieren.|Install a local image editing model first.
 Entscheidungen|Entscheidungen|Decisions
 Modellordner|Modellordner|Model folder
 Runtime installieren|Runtime installieren|Install runtime

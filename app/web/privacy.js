@@ -3,8 +3,8 @@
   'use strict';
   const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
   const MAGIC=encoder.encode('OGVAULT1\n'),SCHEME='PBKDF2-SHA256/AES-256-GCM/RSA-OAEP-256',ITERATIONS=600000;
-  const scopePattern=/^(chat|roleplay):[a-f0-9]{32}$/;
-  const allowedMime=new Set(['image/png','image/jpeg','image/webp','image/gif','image/avif','application/json','text/markdown','application/octet-stream']);
+  const scopePattern=/^(chat|roleplay|space):[a-f0-9]{32}$/;
+  const allowedMime=new Set(['image/png','image/jpeg','image/webp','image/gif','image/avif','audio/wav','audio/x-wav','audio/mpeg','audio/mp4','audio/ogg','audio/flac','application/zip','application/json','text/markdown','application/octet-stream']);
   function bytes(value){return value instanceof Uint8Array?value:new Uint8Array(value);}
   function toBase64(value){let text='';for(const byte of bytes(value))text+=String.fromCharCode(byte);return btoa(text);}
   function fromBase64(value){return Uint8Array.from(atob(value),c=>c.charCodeAt(0));}
@@ -18,14 +18,14 @@
   }
   async function createProtection(crypto,pin,scope){
     validateScope(scope);
-    if(Array.from(pin).length<8)throw new Error('Use at least eight characters.');
+    if(!/^\d{4}$/.test(pin))throw new Error('Use four digits.');
     const pair=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);
     const raw=bytes(await crypto.subtle.exportKey('pkcs8',pair.privateKey));
     try{
       const salt=crypto.getRandomValues(new Uint8Array(16)),nonce=crypto.getRandomValues(new Uint8Array(12));
       const key=await pinKey(crypto,pin,salt);
       const wrapped=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,additionalData:encoder.encode('OpenGym PIN 1:'+scope)},key,raw);
-      const config={scheme:SCHEME,iterations:ITERATIONS,salt:toBase64(salt),nonce:toBase64(nonce),wrapped_private:toBase64(wrapped),public_key:toBase64(await crypto.subtle.exportKey('spki',pair.publicKey))};
+      const config={scheme:SCHEME,iterations:ITERATIONS,pin_digits:4,salt:toBase64(salt),nonce:toBase64(nonce),wrapped_private:toBase64(wrapped),public_key:toBase64(await crypto.subtle.exportKey('spki',pair.publicKey))};
       const privateKey=await crypto.subtle.importKey('pkcs8',raw,{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
       return {config,key:toBase64(raw),privateKey};
     }finally{raw.fill(0);}
@@ -85,7 +85,7 @@
   let ready=rpc('session/reset',{}).then(refresh);
   ready.catch(()=>{});
   function localURL(value){try{const url=new URL(typeof value==='string'?value:value.url,location.href);return url.origin===location.origin?url:null}catch{return null}}
-  function scopeFor(value){const url=localURL(value);if(!url)return null;const scope=url.searchParams.get('private')||fileScopes.get(url.pathname);return scopePattern.test(scope||'')?scope:null;}
+  function scopeFor(value){const url=localURL(value);if(!url)return null;const supplied=url.searchParams.get('private');const scope=scopePattern.test(supplied||'')?supplied:fileScopes.get(url.pathname);return scopePattern.test(scope||'')?scope:null;}
   function liveKey(scope){const entry=keys.get(scope);if(!entry||entry.expires<=Date.now())throw new Error(copy('Bitte das Gespräch mit dem PIN entsperren.','Unlock this conversation with its PIN.'));return entry.privateKey;}
   root.fetch=async function(input,options){
     const url=localURL(input);
@@ -108,7 +108,7 @@
     entry.promise=(async()=>{
       liveKey(scope);
       const response=await root.fetch(url,{cache:'no-store',credentials:'same-origin'});
-      if(!response.ok||!response.headers.get('Content-Type')?.startsWith('image/'))throw new Error('Image unavailable.');
+      if(!response.ok||!/^image\/|^audio\//.test(response.headers.get('Content-Type')||''))throw new Error('Media unavailable.');
       const blob=await response.blob();liveKey(scope);
       if(blobs.get(cacheKey)!==entry)throw new Error('Conversation locked.');
       entry.url=URL.createObjectURL(blob);return entry.url;
@@ -127,13 +127,13 @@
       if(image._privateTicket===ticket&&image.isConnected){image.src=url;image.dataset.privateReady='true';}
     }catch{if(image._privateTicket===ticket){image.dataset.privateReady='false';image.alt=copy('Geschütztes Bild · Gespräch entsperren','Protected image · unlock conversation');}}
   }
-  function scan(node){if(node instanceof HTMLImageElement)hydrate(node);node.querySelectorAll?.('img[src]').forEach(hydrate);}
+  function scan(node){if(node instanceof HTMLImageElement||node instanceof HTMLMediaElement)hydrate(node);node.querySelectorAll?.('img[src],audio[src]').forEach(hydrate);}
   const observer=new MutationObserver(records=>{for(const record of records){if(record.type==='attributes')hydrate(record.target);else record.addedNodes.forEach(scan);}});
   observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
   function wipe(scope){
     keys.delete(scope);
     for(const [url,entry] of blobs){if(entry.scope===scope){if(entry.url)URL.revokeObjectURL(entry.url);blobs.delete(url);}}
-    document.querySelectorAll('img[data-private-scope]').forEach(image=>{if(image.dataset.privateScope===scope){image._privateTicket=null;image.src=placeholder;image.dataset.privateReady='false';image.alt=copy('Geschütztes Bild','Protected image');}});
+    document.querySelectorAll('img[data-private-scope],audio[data-private-scope]').forEach(image=>{if(image.dataset.privateScope===scope){image._privateTicket=null;if(image instanceof HTMLMediaElement){image.pause();image.removeAttribute('src');image.load();}else image.src=placeholder;image.dataset.privateReady='false';image.alt=copy('Geschütztes Medium','Protected media');}});
     root.OpenGymImageViewer?.close?.();
     document.dispatchEvent(new CustomEvent('opengym:privacy-lock',{detail:{scope}}));
   }
@@ -147,7 +147,7 @@
   function ensureDialog(){
     if(dialog)return;
     dialog=document.createElement('dialog');dialog.id='privacy-dialog';dialog.className='sheet privacy-dialog';dialog.setAttribute('aria-labelledby','privacy-title');dialog.setAttribute('translate','no');
-    dialog.innerHTML='<form id="privacy-form"><div class="dialog-heading"><h2 id="privacy-title"></h2><button type="button" class="icon-button" id="privacy-cancel" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><p id="privacy-description"></p><div id="privacy-fields"><label id="privacy-pin-label"><span></span><input id="privacy-pin" type="password" minlength="8" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="off" required></label><label id="privacy-repeat-label"><span></span><input id="privacy-repeat" type="password" minlength="8" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="off"></label></div><p id="privacy-error" role="alert" hidden></p><p id="privacy-security-note" class="form-hint"></p><div class="privacy-actions"><button class="primary" id="privacy-submit" type="submit"></button><button class="secondary" id="privacy-lock" type="button"></button><button class="text-button danger-text" id="privacy-remove" type="button"></button></div><p id="privacy-busy" role="status" hidden><span class="spinner" aria-hidden="true"></span><span></span></p></form>';
+    dialog.innerHTML='<form id="privacy-form"><div class="dialog-heading"><h2 id="privacy-title"></h2><button type="button" class="icon-button" id="privacy-cancel" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><p id="privacy-description"></p><div id="privacy-fields"><label id="privacy-pin-label"><span></span><input id="privacy-pin" type="password" inputmode="numeric" minlength="4" maxlength="4" pattern="[0-9]{4}" autocomplete="off" spellcheck="false" autocapitalize="off" required></label><label id="privacy-repeat-label" hidden><span></span><input id="privacy-repeat" type="password" autocomplete="off"></label></div><p id="privacy-error" role="alert" hidden></p><p id="privacy-security-note" class="form-hint"></p><div class="privacy-actions"><button class="primary" id="privacy-submit" type="submit"></button><button class="secondary" id="privacy-lock" type="button"></button><button class="text-button danger-text" id="privacy-remove" type="button"></button></div><p id="privacy-busy" role="status" hidden><span class="spinner" aria-hidden="true"></span><span></span></p></form>';
     document.body.append(dialog);
     const q=id=>dialog.querySelector('#privacy-'+id);
     q('cancel').onclick=()=>{if(!busy)dialog.close();};
@@ -158,7 +158,6 @@
       let result=null;
       try{
         const pin=q('pin').value,scope=activeScope;
-        if(mode==='protect'&&pin!==q('repeat').value)throw new Error(copy('Die PINs stimmen nicht überein.','The PINs do not match.'));
         result=mode==='protect'?await createProtection(root.crypto,pin,scope):await unlockProtection(root.crypto,pin,scope,status(scope).config);
         q('pin').value=q('repeat').value='';
         await rpc(mode==='protect'?'protect':'unlock',{scope,config:result.config,key:result.key});
@@ -171,7 +170,7 @@
     };
     q('lock').onclick=async()=>{const scope=activeScope;dialog.close();await lock(scope);};
     q('remove').onclick=async()=>{
-      if(!confirm(copy('PIN-Schutz entfernen? Verlauf und Bilder werden wieder unverschlüsselt auf diesem PC gespeichert.','Remove PIN protection? The transcript and images will be stored unencrypted on this PC.')))return;
+      if(!confirm(copy('PIN-Schutz entfernen? Die zugehörigen Dateien werden wieder unverschlüsselt auf diesem PC gespeichert.','Remove PIN protection? The associated files will be stored unencrypted on this PC.')))return;
       setBusy(true);
       try{const scope=activeScope;await rpc('unprotect',{scope});wipe(scope);await refresh();setBusy(false);dialog.close();changed(scope);}
       catch(error){q('error').textContent=error.message;q('error').hidden=false;}finally{setBusy(false);}
@@ -189,11 +188,15 @@
     if(!root.isSecureContext||!root.crypto?.subtle)throw new Error(copy('PIN-Schutz benötigt localhost oder deine Tailscale-HTTPS-Adresse.','PIN protection requires localhost or your Tailscale HTTPS address.'));
     const q=id=>dialog.querySelector('#privacy-'+id),record=status(scope);
     activeScope=scope;mode=!record.protected?'protect':record.locked||!keys.has(scope)?'unlock':'manage';
-    q('title').textContent=mode==='protect'?copy('Chat mit PIN schützen','Protect chat with a PIN'):mode==='unlock'?copy('Geschützter Chat','Protected chat'):copy('PIN-Schutz','PIN protection');
-    q('description').textContent=record.pending?copy('Die Verschlüsselung wurde unterbrochen. Gib die gewählte PIN erneut ein, um sie abzuschließen.','Encryption was interrupted. Enter the chosen PIN again to complete it.'):mode==='protect'?copy('Verlauf, Bilder und Vorschauen werden verschlüsselt gespeichert. Wähle mindestens 8 Zeichen; eine längere Passphrase schützt besser.','The transcript, images and previews will be encrypted. Use at least 8 characters; a longer passphrase provides stronger protection.'):mode==='unlock'?copy('Die PIN entsperrt diesen Chat und seine Bilder nur auf diesem Gerät für 15 Minuten.','Your PIN unlocks this conversation and its images on this device for 15 minutes.'):copy('Dieser Chat ist auf diesem Gerät freigegeben. Nach 15 Minuten oder beim Neuladen wird er gesperrt.','This chat is unlocked on this device. It locks after 15 minutes or when the page reloads.');
-    q('security-note').textContent=mode==='protect'?copy('Die PIN bleibt im Browser. Bilder werden hier entschlüsselt. Für lokale KI-Antworten erhält OpenGym vorübergehend den Schlüssel im RAM. Vergessene PINs können nicht zurückgesetzt werden. Bereits angelegte externe Kopien bleiben bestehen.','The PIN stays in your browser. Images are decrypted here. Local AI replies temporarily need the key in OpenGym’s RAM. Forgotten PINs cannot be reset. Existing external copies remain.'):'';
-    q('pin-label').querySelector('span').textContent=copy('PIN / Passphrase','PIN / passphrase');q('repeat-label').querySelector('span').textContent=copy('Wiederholen','Repeat');
-    q('fields').hidden=mode==='manage';q('pin').required=mode!=='manage';q('repeat-label').hidden=mode!=='protect';q('repeat').required=mode==='protect';
+    const folder=scope.startsWith('space:');
+    q('title').textContent=mode==='protect'?(folder?copy('Ordner mit PIN schützen','Protect folder with a PIN'):copy('Chat mit PIN schützen','Protect chat with a PIN')):mode==='unlock'?(folder?copy('Geschützter Ordner','Protected folder'):copy('Geschützter Chat','Protected chat')):copy('PIN-Schutz','PIN protection');
+    q('description').textContent=record.pending?copy('Gib die gewählte PIN ein, um die Verschlüsselung abzuschließen.','Enter your chosen PIN to complete encryption.'):mode==='protect'?copy('Vier Ziffern. Dateien und Vorschauen werden verschlüsselt gespeichert.','Four digits. Files and previews are stored encrypted.'):mode==='unlock'?copy('Nur auf diesem Gerät für 15 Minuten entsperren.','Unlock on this device for 15 minutes.'):copy('Nach 15 Minuten oder beim Neuladen wird wieder gesperrt.','Locks again after 15 minutes or when the page reloads.');
+    q('security-note').textContent=mode==='protect'?copy('Die PIN bleibt im Browser. Vergessene PINs können nicht zurückgesetzt werden.','The PIN stays in your browser. Forgotten PINs cannot be reset.'):'';
+    const four=mode==='protect'||record.config?.pin_digits===4;
+    q('pin').minLength=four?4:1;q('pin').maxLength=four?4:128;q('pin').inputMode=four?'numeric':'text';
+    if(four)q('pin').setAttribute('pattern','[0-9]{4}');else q('pin').removeAttribute('pattern');
+    q('pin-label').querySelector('span').textContent=four?copy('4-stellige PIN','4-digit PIN'):copy('PIN / Passphrase','PIN / passphrase');
+    q('fields').hidden=mode==='manage';q('pin').required=mode!=='manage';q('repeat-label').hidden=true;q('repeat').required=false;
     q('submit').hidden=mode==='manage';q('submit').textContent=mode==='protect'?copy('Verschlüsseln & schützen','Encrypt & protect'):copy('Entsperren','Unlock');
     q('lock').hidden=mode!=='manage';q('lock').textContent=copy('Jetzt sperren','Lock now');q('remove').hidden=mode!=='manage';q('remove').textContent=copy('PIN-Schutz entfernen …','Remove PIN protection …');
     q('busy').querySelector('span:last-child').textContent=copy('Verschlüsselung wird verarbeitet …','Processing encryption …');q('error').hidden=true;
@@ -202,6 +205,12 @@
   }
   root.OpenGymPrivacy={manage:scope=>show(scope),unlock:scope=>show(scope,true),lock,status,ready:()=>ready,refresh,hasKey:scope=>(keys.get(scope)?.expires||0)>Date.now(),scopeFor};
   document.addEventListener('click',event=>{
+    const media=event.target.closest('img[data-private-scope]');
+    if(media&&!root.OpenGymPrivacy.hasKey(media.dataset.privateScope)){
+      event.preventDefault();event.stopImmediatePropagation();
+      show(media.dataset.privateScope,true).then(opened=>{if(opened&&media.isConnected&&media.dataset.privateSource)media.src=media.dataset.privateSource;}).catch(error=>root.alert(error.message));
+      return;
+    }
     const anchor=event.target.closest('a[download]');if(!anchor)return;
     const scope=scopeFor(anchor.href);if(!scope)return;
     event.preventDefault();event.stopImmediatePropagation();

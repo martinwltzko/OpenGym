@@ -11,7 +11,10 @@ from app.privacy.vault import LOCKED_TITLE
 
 
 class PrivacyService:
-    def __init__(self,studio,vault):self.studio,self.vault=studio,vault
+    def __init__(self,studio,vault):
+        self.studio,self.vault=studio,vault
+        from app.privacy.folders import FolderPrivacy
+        self.folders=FolderPrivacy(studio,vault)
 
     def expire(self):
         self.vault.expire()
@@ -22,6 +25,7 @@ class PrivacyService:
                 if any(self.vault.job_scope(job.get('id'))==scope for job in
                     ([self.studio.jobs.state] if self.studio.jobs.state['active'] else [])+self.studio.jobs.state.get('queue',[])):continue
                 prefix,identity=scope.split(':')
+                if prefix=='space':continue
                 if prefix=='chat':service=self.studio.chat;chats=service.conversations
                 else:
                     plugin=self.studio.plugins.loaded.get('roleplay')
@@ -52,6 +56,10 @@ class PrivacyService:
         return prefix,identity,service,chats
 
     def public(self,scope):
+        scope_id(scope)
+        if scope.startswith('space:'):
+            self.folders.target(scope)
+            return self.vault.public(scope)
         self.target(scope)
         return self.vault.public(scope)
 
@@ -128,8 +136,10 @@ class PrivacyService:
         self.vault.complete(scope)
 
     def protect(self,scope,config,key):
+        scope_id(scope)
         if not isinstance(config,dict):raise ValueError('PIN-Konfiguration fehlt.')
         private_key(key,config.get('public_key'))  # verify possession before changing any stored data
+        if scope.startswith('space:'):return self.folders.protect(scope,config,key)
         prefix,identity,service,chats=self.target(scope)
         with self.studio.jobs.lock,service.lock:
             if self.studio.jobs.state['active'] or self.studio.jobs.waiting:raise ValueError('Bitte die laufenden Aufgaben zuerst abschließen oder stoppen.')
@@ -138,6 +148,8 @@ class PrivacyService:
             directory=service.directory if prefix=='chat' else service.context.outputs
             paths,groups=self.files(scope,chat,directory)
             if self.vault.protected(scope):raise ValueError('Dieses Gespräch ist bereits geschützt.')
+            if any(self.vault.scope_for(path) not in (None,scope) for path in paths):
+                raise ValueError('Ein zugehöriges Medium ist bereits separat geschützt. Dessen PIN-Schutz bitte zuerst entfernen.')
             self.vault.create(scope,config,pending=True);self.vault.grant(scope,key)
             for path in paths:self.vault.register_file(path,scope)
             chat['private']=True
@@ -160,6 +172,8 @@ class PrivacyService:
         return {'protected':True,'scope':scope}
 
     def unlock(self,scope,key):
+        scope_id(scope)
+        if scope.startswith('space:'):return self.folders.unlock(scope,key)
         prefix,identity,service,chats=self.target(scope)
         with self.studio.jobs.lock,service.lock:
             if self.vault.public(scope)['pending'] and (self.studio.jobs.state['active'] or self.studio.jobs.waiting):
@@ -178,6 +192,8 @@ class PrivacyService:
         return {'unlocked':True,'scope':scope}
 
     def lock(self,scope):
+        scope_id(scope)
+        if scope.startswith('space:'):return self.folders.lock(scope)
         prefix,identity,service,chats=self.target(scope)
         with self.studio.jobs.lock,service.lock:
             self.vault.revoke(scope)
@@ -190,6 +206,8 @@ class PrivacyService:
         return {'locked':True,'scope':scope}
 
     def unprotect(self,scope):
+        scope_id(scope)
+        if scope.startswith('space:'):return self.folders.unprotect(scope)
         prefix,identity,service,chats=self.target(scope);self.vault.require(scope)
         with self.studio.jobs.lock,service.lock:
             if self.studio.jobs.state['active'] or self.studio.jobs.waiting:raise ValueError('Bitte die laufenden Aufgaben zuerst abschließen oder stoppen.')

@@ -21,6 +21,7 @@ FAMILIES={'deepseek_v4':('deepseek','deepseek-v4-colibri','deepseek_v4.exe'),
 
 
 class ColibriEngine:
+    supports_json_schema = False
     def __init__(self,weights,family='deepseek_v4',ram_gb=24,context_size=4096,threads=8,backend='auto',**unused):
         if unused or family not in FAMILIES or backend not in ('auto','cpu','vulkan'):raise ValueError('Unbekannte Colibri-Konfiguration.')
         raw=str(weights)

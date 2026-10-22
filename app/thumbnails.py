@@ -172,7 +172,13 @@ class ThumbnailService:
             engine = self.studio.models.engine('text_to_image', spec['id'])
             if not engine.installed():
                 raise ValueError('Bitte zuerst ein lokales Bildmodell installieren.')
-            metadata = json.loads(source.with_suffix('.meta').read_text(encoding='utf-8'))
+            from app.privacy import get_vault
+            from app.privacy.vault import viewer
+            vault=get_vault(self.store.outputs.parent);private_scope=vault.scope_for(source)
+            session=viewer.get()
+            metadata = vault.json(source.with_suffix('.meta'))
+            if private_scope and not hasattr(engine,'generate_owned'):
+                raise ValueError('Dieses Bildmodell unterstützt noch keine verschlüsselte Ausgabe.')
             parameters = metadata.get('parameters') or {}
             description = str(metadata.get('text') or parameters.get('prompt') or metadata.get('prompt') or source.stem)[:1000]
             prompt = ('Create a striking square album cover illustration inspired by this audio: '+description+
@@ -185,6 +191,7 @@ class ThumbnailService:
             self.store.update(identity, status='queued', error=None, model=spec['id'], job_id=None)
 
             def work(context):
+                session_token=viewer.set(session)
                 try:
                     with self.lock:
                         self.store.update(identity, status='running', job_id=context.job_id)
@@ -193,7 +200,11 @@ class ThumbnailService:
                     self.studio.prepare_engine(engine)
                     def progress(value=0, desc='Working…', **_):
                         context.report(value, desc='Thumbnail · '+desc)
-                    images, metadata_path, message = engine.generate(request, progress, preview=context.preview)
+                    if private_scope:
+                        from app.chat_assets import ChatAssets
+                        images,metadata_path,message=engine.generate_owned(request,progress,preview=context.preview,
+                            owner=ChatAssets.owner(private_scope,uuid.uuid4().hex))
+                    else:images, metadata_path, message = engine.generate(request, progress, preview=context.preview)
                     context.check()
                     image = Path(images[0]).resolve()
                     if not image.is_relative_to(self.store.outputs.resolve()):
@@ -204,14 +215,16 @@ class ThumbnailService:
                     from app.jobs import JobCancelled
                     self.store.update(identity, status='cancelled' if isinstance(error, JobCancelled) else 'failed', error=str(error))
                     raise
+                finally:viewer.reset(session_token)
 
             def cancel():
                 with self.lock:
                     self.store.update(identity, status='cancelled', error=None)
             try:
-                job = self.studio.jobs.submit('Thumbnail · '+spec['label'], description, seed, work, engine.unload,
+                job = self.studio.jobs.submit('Thumbnail · '+spec['label'], 'Geschützter Ordner' if private_scope else description, seed, work, engine.unload,
                                               kind='image', on_cancel=cancel)
                 job_id = job.get('submission', {}).get('id') or job['id']
+                if private_scope:vault.register_job(job_id,private_scope)
                 self.store.update(identity, job_id=job_id)
                 return {'queued': True, 'job': job, 'thumbnail': self.store.public(self.store.records()[identity])}
             except BaseException as error:

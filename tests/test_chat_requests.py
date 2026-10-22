@@ -8,9 +8,26 @@ from types import SimpleNamespace
 from app.chat import ChatService
 from app.chat_requests import ConversationRequests
 from app.jobs import StudioJobs
+from app.model_tasks import ModelTasks, image_request
 
 
 class ChatRequests(unittest.TestCase):
+    def test_instruct_model_without_json_grammar_uses_prompt_and_validates_answer(self):
+        calls=[]
+        class Engine:
+            supports_json_schema=False
+            def installed(self):return True
+            def unload(self):calls.append('unloaded')
+            def generate(self,messages,limit,temperature,context,update,**options):
+                self_test.assertEqual(options,{})
+                update('<think>Plan the scene.</think>\n{"requests":[{"type":"image","prompt":"A blue cup on a table"}]}',{'status':'complete'})
+        self_test=self;engine=Engine()
+        tasks=ModelTasks(SimpleNamespace(models=SimpleNamespace(engine=lambda *args:engine),prepare=lambda engine:None))
+        requests=tasks.plan_image('any-chat-model','Draw a blue cup.','Here is the cup.',SimpleNamespace(check=lambda:None))
+        self.assertEqual(requests,[{'type':'image','prompt':'A blue cup on a table'}])
+        self.assertEqual(calls,['unloaded'])
+        with self.assertRaises(ValueError):image_request('<think>Hidden</think>{"requests":[{"type":"shell","prompt":"run"}]}')
+
     def test_per_chat_settings_queued_images_and_temporary_privacy(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);jobs=StudioJobs(root/'job.json')

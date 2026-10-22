@@ -11,7 +11,7 @@ function renderPluginHubs(){
     const grid=$(`[data-plugin-grid="${group}"]`),items=[...enabledPluginUIs.values()].filter(p=>p.group===group);
     const signature=JSON.stringify(items);if(grid.dataset.signature===signature)continue;grid.dataset.signature=signature;
     grid.innerHTML=items.length?items.map(p=>`<button class="plugin-app card" data-plugin-app="${esc(p.id)}"><span class="plugin-app-icon">${icon(group==='audio-group'?'voice':group==='image'?'image':'code')}</span><strong>${esc(p.name)}</strong><span>${esc(p.description)}</span></button>`).join(''):'<div class="empty"><p>Keine Plugins aktiviert.</p><button class="secondary" data-open-plugin-settings>Plugins verwalten</button></div>';
-    grid.onclick=e=>{const app=e.target.closest('[data-plugin-app]');if(app){const id=app.dataset.pluginApp;if(pluginUIs.has(id))setTab('plugin-'+id);else toast('Plugin wird geladen …');}if(e.target.closest('[data-open-plugin-settings]')){$('#settings-dialog').showModal();$('[data-settings-view="plugins"]').click();loadSettings(true);}};
+    grid.onclick=e=>{const app=e.target.closest('[data-plugin-app]');if(app){const id=app.dataset.pluginApp;if(pluginUIs.has(id))setTab('plugin-'+id);else{pendingPluginRoute='plugin-'+id;syncPluginUIs([...enabledPluginUIs.values()]);toast('Plugin wird geladen …');}}if(e.target.closest('[data-open-plugin-settings]')){$('#settings-dialog').showModal();$('[data-settings-view="plugins"]').click();loadSettings(true);}};
   }
 }
 let pluginNavigationSignature='';
@@ -58,9 +58,9 @@ function syncPluginUIs(items){
   for(const item of items.filter(item=>item.enabled)){
     if(pluginUIs.has(item.id)||loadingPluginUIs.has(item.id))continue;
     loadingPluginUIs.add(item.id);
-    if(item.has_style){const style=document.createElement('link');style.rel='stylesheet';style.href='/api/plugins/'+item.id+'/asset/ui.css';document.head.append(style);}
+    if(item.has_style&&!document.querySelector('link[data-plugin-style="'+item.id+'"]')){const style=document.createElement('link');style.dataset.pluginStyle=item.id;style.rel='stylesheet';style.href='/api/plugins/'+item.id+'/asset/ui.css';document.head.append(style);}
     const script=document.createElement('script');script.src='/api/plugins/'+item.id+'/asset/ui.js';
-    script.onerror=()=>{loadingPluginUIs.delete(item.id);toast('Plugin-Oberfläche konnte nicht geladen werden: '+item.name)};
+    script.onerror=()=>{loadingPluginUIs.delete(item.id);script.remove();toast('Plugin-Oberfläche konnte nicht geladen werden: '+item.name)};
     document.body.append(script);
   }
   updatePluginNavigation();

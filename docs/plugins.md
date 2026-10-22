@@ -140,7 +140,32 @@ damit Hell, Dunkel und System automatisch unterstützt werden. Bilder nicht per 
 Bei höchstens 640 px einspaltig gestalten,
 Eingabeschrift mindestens 16 px. OpenGyms Bottom-Navigation und sichere Bildschirmränder frei halten.
 
-## Mitgeliefertes Beispiel: Dialogue Batch
+## Mitgelieferte Plugins
+
+## Image Batch
+
+`plugins/image-batch.zip` wird unter **Einstellungen → Plugins** aktiviert. Unter
+**Bilder → Plugins → Image Batch** bis zu 20 Bilder auswählen, ein installiertes lokales
+Bearbeitungsmodell und einen gemeinsamen Prompt festlegen. HEIC/HEIF und die übrigen Upload-Formate
+werden wie in Image Edit normalisiert. Jedes Bild erhält **einen eigenen Queue-Auftrag mit genau
+einem Eingabebild**; die Bilder werden nicht als gemeinsame Referenzen interpretiert. Größe,
+Schritte und Seed-Verhalten werden vor dem Einreihen kopiert, ohne globale Standards zu ändern.
+Reicht die freie Queue-Kapazität nicht für alle Bilder, wird der gesamte neue Batch zurückgewiesen.
+
+Einzelne Aufträge können in der Warteschlange oder im Plugin gestoppt werden; der Batch-Stopp
+entfernt auch seine übrigen wartenden Aufträge. Erfolgreiche Ergebnisse bleiben erhalten.
+Modelloriginale erscheinen gemeinsam in einem automatisch angelegten Spaces-Ordner. Manuelles
+Umgruppieren oder Auflösen bleibt erhalten. Exportkopien und jeweils eine `.meta` liegen flach unter
+`outputs/plugins/image-batch/`. Das Plugin bietet Vollbildansicht, ZIP-Download und eine bestätigte
+Löschung abgeschlossener Batches samt erzeugter Bilder. Hochgeladene Originaldateien bleiben erhalten.
+Nach einem Serverneustart werden offene Batch-Einträge als unterbrochen angezeigt; es startet keine
+automatische Modellarbeit. Gesperrte Chatbilder werden durch denselben Referenzschutz wie Image Edit
+abgewiesen und müssen bei Bedarf bewusst exportiert und neu hochgeladen werden.
+Der Spaces-Ordner kann nach Abschluss mit einem vierstelligen PIN geschützt werden, einschließlich
+der zugehörigen Plugin-Ausgabekopien. Geschützte ZIP-Downloads entstehen nur im RAM;
+Ausgangsbilder und der unabhängige Batch-Auftrag bleiben unverändert.
+
+## Dialogue Batch
 
 `plugins/src/tts-dialogue/` enthält die übernommene CSV/XML-Analyse und den Render-Schlüssel des
 vorhandenen Qwen3-TTS-Projekts sowie OpenGym-Backend und Oberfläche. Kein Verweis auf den ursprünglichen

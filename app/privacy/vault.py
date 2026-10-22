@@ -47,7 +47,7 @@ class Vault:
 
     def create(self,scope,config,pending=False):
         scope_id(scope);public_key(config.get('public_key'))
-        if set(config)!= {'public_key','wrapped_private','salt','nonce','iterations','scheme'} or config['scheme']!='PBKDF2-SHA256/AES-256-GCM/RSA-OAEP-256':raise ValueError('Unbekannte PIN-Verschlüsselung.')
+        if set(config)-{'pin_digits'}!= {'public_key','wrapped_private','salt','nonce','iterations','scheme'} or config.get('pin_digits',4)!=4 or config['scheme']!='PBKDF2-SHA256/AES-256-GCM/RSA-OAEP-256':raise ValueError('Unbekannte PIN-Verschlüsselung.')
         if config['iterations']!=600000 or len(unb64(config['salt']))!=16 or len(unb64(config['nonce']))!=12 or not 1000<len(unb64(config['wrapped_private']))<10000:raise ValueError('Ungültige PIN-Konfiguration.')
         with self.connect() as db:
             if db.execute('SELECT 1 FROM protected_chats WHERE scope=?',(scope,)).fetchone():raise ValueError('Dieses Gespräch ist bereits geschützt.')

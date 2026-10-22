@@ -1,0 +1,1 @@
+{"api_version":1,"id":"image-batch","name":"Image Batch","version":"1.0.0","description":"Ein Prompt, mehrere Bilder — jedes Bild als eigener Bearbeitungsauftrag.","group":"image","entry":"backend.py","script":"ui.js","style":"ui.css"}

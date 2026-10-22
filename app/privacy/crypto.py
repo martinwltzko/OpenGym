@@ -14,7 +14,7 @@ MAGIC=b'OGVAULT1\n'
 
 
 def scope_id(scope):
-    if not isinstance(scope,str) or not re.fullmatch(r'(?:chat|roleplay):[0-9a-f]{32}',scope):raise ValueError('Ungültiges privates Gespräch.')
+    if not isinstance(scope,str) or not re.fullmatch(r'(?:chat|roleplay|space):[0-9a-f]{32}',scope):raise ValueError('Ungültiger privater Bereich.')
     return scope
 
 

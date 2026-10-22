@@ -103,6 +103,7 @@ def router(studio):
 
     def require_group(identity):
         if not identity:return
+        vault.require('space:'+identity)
         with groups.store.connect() as db:assets=[row[0] for row in db.execute('SELECT image FROM gallery_members WHERE group_id=?',(identity,))]
         for asset in assets:require_asset(asset)
     from app.resources import ResourceMonitor
@@ -139,7 +140,8 @@ def router(studio):
         for saved in job["results"].values():
             saved["images"] = [media_url(p) for p in saved["images"]]
             saved["files"] = [media_url(p) for p in saved["files"]]
-        chat = studio.chat.snapshot(conversation)
+        from app.privacy.media import tag_media_urls
+        chat = tag_media_urls(studio.chat.snapshot(conversation),vault)
         if chat["export_file"]:
             chat["export_file"] = media_url(chat["export_file"])
         return {"job": job, "chat": chat, "model_label": studio.chat.engine.model_label,
@@ -209,11 +211,13 @@ def router(studio):
     @api.get("/plugins/{identity}/download/{token}")
     def plugin_download(identity: str, token: str):
         path=invoke(lambda: studio.plugins.active(identity)['service'].download(token))
+        if isinstance(path,Response):return path
         return secure_file(path,filename=path.name)
 
     @api.post("/plugins/{identity}/{action}")
     def plugin_action(identity: str, action: str, data: dict = Body(default={})):
-        return invoke(lambda: studio.plugins.active(identity)['service'].call(action,data))
+        from app.privacy.media import tag_media_urls
+        return invoke(lambda: tag_media_urls(studio.plugins.active(identity)['service'].call(action,data),vault))
 
     @api.post("/settings/credential")
     def settings_credential(data: dict = Body(...)):
@@ -272,15 +276,17 @@ def router(studio):
     def gallery_library(model="all", group=None):
         from app.gallery import scan
         records = scan()
-        records=[row for row in records if not vault.scope_for(row[0]) or vault.allowed(vault.scope_for(row[0]))]
+        folders = [studio.privacy.folders.decorate(folder) for folder in groups.snapshot()]
+        hidden={asset for folder in folders if folder.get('locked') for asset in folder['images']}
+        records=[row for row in records if row[0].parent.name+'/'+row[0].name not in hidden and (not vault.scope_for(row[0]) or vault.allowed(vault.scope_for(row[0])))]
         if model in ("MOSS", "Qwen Image"):
             records = [record for record in records if record[1] == model]
-        folders = groups.snapshot()
         visible_ids={path.parent.name+'/'+path.name for path,_,_,_ in records}
         for folder in folders:folder['images']=[image for image in folder['images'] if image in visible_ids]
-        folders=[folder for folder in folders if folder['images']]
+        folders=[folder for folder in folders if folder['images'] or (folder.get('private') and folder.get('kind','images')=='images')]
         membership = {image: folder["id"] for folder in folders for image in folder["images"]}
         active = next((folder for folder in folders if folder["id"] == group), None)
+        if active and active.get('locked'):raise Locked()
         # A group dissolved on another device returns its viewer to the total view.
         group = active["id"] if active else None
         visible = [r for r in records if (membership.get(r[0].parent.name+"/"+r[0].name) == group
@@ -303,10 +309,11 @@ def router(studio):
             by_id = {r[0].parent.name+"/"+r[0].name:r for r in records}
             for folder in folders:
                 images = [by_id[i] for i in folder["images"] if i in by_id]
-                if images:
+                if images or folder.get('private'):
                     items.append({"id": "group:"+folder["id"], "type": "group", "group_id": folder["id"],
-                        "name": folder["name"], "count": len(images), "created_at": max(folder["created_at"], max(r[2]/1e9 for r in images)),
-                        "previews": [media_url(r[0]) for r in images[:4]]})
+                        "name": folder["name"], "count": len(images), "created_at": max(folder["created_at"], max((r[2]/1e9 for r in images),default=0)),
+                        "private":folder.get('private',False),"locked":folder.get('locked',False),"privacy_scope":folder['privacy_scope'],"privacy_scopes":folder.get('privacy_scopes',[]),
+                        "previews": [] if folder.get('locked') else [media_url(r[0]) for r in images[:4]]})
         thumbnails.decorate(items)
         items = groups.ordered(items, group)
         return items, records, folders, active
@@ -314,12 +321,12 @@ def router(studio):
     @api.get("/gallery")
     def gallery(page: int = 1, model: str = "all", group: str | None = None):
         from app.gallery import PAGE_SIZE
-        items, records, folders, active = gallery_library(model, group)
+        items, records, folders, active = invoke(lambda:gallery_library(model, group))
         total = len(items)
         pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
         page = min(pages, max(1, page))
         return {"items": items[(page-1)*PAGE_SIZE:page*PAGE_SIZE], "page": page, "pages": pages, "total": total,
-                "total_images": len(records), "group": {"id": active["id"], "name":active["name"]} if active else None,
+                "total_images": len(records), "group": {key:active.get(key) for key in ('id','name','private','locked','privacy_scope','privacy_scopes')} if active else None,
                 "revision": str([(str(p), stamp, size) for p, _, stamp, size in records])+str(folders)+str([(item["id"],item.get("thumbnail")) for item in items])}
 
     @api.post('/thumbnails')
@@ -365,18 +372,22 @@ def router(studio):
         def library():
             from app.voice_contacts import contacts
             speakers = contacts() if kind == 'speech' else []
-            return snapshot(kind, group, studio.audio, groups, media_url, thumbnails=thumbnails,
+            return snapshot(kind, group, studio.audio, groups, media_url, thumbnails=thumbnails, privacy=studio.privacy.folders,
                             contacts={contact['id']:contact for contact in speakers}, speaker=speaker)
         return invoke(library)
 
     @api.post("/gallery/group")
     def gallery_group(data: dict = Body(...)):
         invoke(lambda:(require_asset(data.get('image')),require_asset(data.get('target_image')),require_group(data.get('target_group'))))
+        invoke(lambda:(studio.privacy.folders.mutable(asset=data.get('image')),studio.privacy.folders.mutable(asset=data.get('target_image')) if data.get('target_image') else None,studio.privacy.folders.mutable(identity=data.get('target_group')) if data.get('target_group') else None))
         return invoke(lambda: groups.combine(data.get("image"), data.get("target_image"), data.get("target_group")))
 
     @api.post("/gallery/group/rename")
     def gallery_group_rename(data: dict = Body(...)):
         invoke(lambda:require_group(data.get('id')))
+        if vault.protected('space:'+str(data.get('id'))):
+            invoke(lambda:studio.privacy.folders.rename(data.get('id'),data.get('name')))
+            return {'renamed':True}
         with groups.store.connect() as db:
             members=[row[0] for row in db.execute('SELECT image FROM gallery_members WHERE group_id=?',(data.get('id'),))]
         if any(vault.scope_for(OUTPUTS/member) for member in members):
@@ -387,12 +398,15 @@ def router(studio):
     @api.post("/gallery/group/dissolve")
     def gallery_group_dissolve(data: dict = Body(...)):
         invoke(lambda:require_group(data.get('id')))
+        if vault.protected('space:'+str(data.get('id'))):
+            invoke(lambda:studio.privacy.folders.unprotect('space:'+data['id']))
         invoke(lambda: groups.dissolve(data.get("id")))
         return {"dissolved": True}
 
     @api.post("/gallery/group/remove")
     def gallery_group_remove(data: dict = Body(...)):
         invoke(lambda:require_asset(data.get('image')))
+        invoke(lambda:studio.privacy.folders.mutable(asset=data.get('image')))
         invoke(lambda: groups.remove(data.get("image")))
         return {"removed": True}
 

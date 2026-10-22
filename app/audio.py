@@ -64,7 +64,8 @@ class AudioService:
             directory = ROOT / "outputs" / model
             for path in directory.glob("*.wav"):
                 try:
-                    meta = json.loads(path.with_suffix(".meta").read_text(encoding="utf-8"))
+                    from app.privacy import get_vault
+                    meta = get_vault(ROOT).json(path.with_suffix('.meta'))
                     items.append({"model": meta["provider"]["label"], "provider": meta["provider"]["id"],
                         "file": str(path), "meta": str(path.with_suffix(".meta")), "name": path.name,
                         "prompt": meta["parameters"]["prompt"], "duration": meta["duration"],

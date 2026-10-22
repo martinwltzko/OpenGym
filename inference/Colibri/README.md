@@ -50,8 +50,10 @@ liegt unter `data/monitoring/deepseek-transfer.json`; Inferenz wird dadurch nich
   Treiber und sonst CPU. Der separate CUDA-Zusatz dieses Releases liefert **keine**
   `coli_cuda_dsv4.dll`; OpenGym fordert diese deshalb nicht an und behauptet keine DeepSeek-CUDA-Prüfung.
   `backend: "cpu"` in den lokalen Adaptereinstellungen erzwingt CPU.
-- Colibri-V4 unterstützt keine erzwungene JSON-Grammatik. Für strukturierte Bildanfragen weiterhin
-  eines der bestehenden kleinen Instruct-Modelle wählen. Ein ungeeigneter Aufruf scheitert vor dem Laden.
+- Colibri-V4 unterstützt keine erzwungene JSON-Grammatik. Instruct-Bildanfragen verwenden hier die
+  JSON-Anweisung im Prompt und dieselbe strikte serverseitige Validierung wie andere Textmodelle.
+  Fehlerhafte Antworten starten keinen Bildauftrag; ein kleines Instruct-Modell bleibt für diese
+  kurzen Aufgaben die sparsamere Wahl.
 - Das RAM-Hilfsmodell bleibt unabhängig. Colibri lädt erst bei einem Auftrag. Abbruch und Beenden
   schließen den Windows-Job samt Gateway und nativem Kindprozess; reguläre Inaktivität gibt den Worker frei.
 - Worker binden ausschließlich an zufällige Loopback-Ports und verwenden pro Prozess einen zufälligen

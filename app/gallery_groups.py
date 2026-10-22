@@ -30,7 +30,16 @@ class GalleryGroups:
                 CREATE TABLE IF NOT EXISTS gallery_chat_assets (
                     image TEXT PRIMARY KEY, scope TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS gallery_batch_groups (
+                    scope TEXT PRIMARY KEY, group_id TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS gallery_batch_assets (
+                    image TEXT PRIMARY KEY, scope TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS gallery_private_groups(group_id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'images');
             """)
+            if 'kind' not in [row[1] for row in db.execute('PRAGMA table_info(gallery_private_groups)')]:
+                db.execute("ALTER TABLE gallery_private_groups ADD COLUMN kind TEXT NOT NULL DEFAULT 'images'")
 
     def snapshot(self):
         with self.store.connect() as db:
@@ -69,6 +78,29 @@ class GalleryGroups:
         # New generations stay at the front; saved items retain the user's order.
         return sorted(items, key=lambda item: (0, -item['created_at'], item['id'])
                       if item['id'] not in ranks else (1, ranks[item['id']], item['id']))
+
+    def assign_batch(self, plugin, batch, title, image):
+        if not re.fullmatch(r'[a-z][a-z0-9-]{1,47}',plugin) or not re.fullmatch('[a-f0-9]{32}',batch):
+            raise ValueError('Ungültiger Bild-Batch.')
+        if not re.fullmatch(r'(?:MOSS|Qwen-Image)/[A-Za-z0-9_-]+\.png',image):
+            raise ValueError('Ungültige Batch-Ausgabe.')
+        scope=plugin+':'+batch
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM gallery_batch_assets WHERE image=?',(image,)).fetchone():return
+            db.execute('INSERT INTO gallery_batch_assets VALUES (?,?)',(image,scope))
+            row=db.execute('SELECT group_id FROM gallery_batch_groups WHERE scope=?',(scope,)).fetchone()
+            if row:
+                identity=row[0]
+                # Manual dissolution is permanent, including while the batch is still running.
+                if not db.execute('SELECT 1 FROM gallery_groups WHERE id=?',(identity,)).fetchone():return
+            else:
+                identity=uuid.uuid4().hex
+                db.execute('INSERT INTO gallery_groups VALUES (?,?,?)',(identity,str(title)[:80],time.time()))
+                db.execute('INSERT INTO gallery_batch_groups VALUES (?,?)',(scope,identity))
+            if not db.execute('SELECT 1 FROM gallery_members WHERE image=?',(image,)).fetchone():
+                db.execute('INSERT INTO gallery_members VALUES (?,?)',(image,identity))
+        return identity
 
     def ordered(self, items, group=None):
         with self.store.connect() as db:
@@ -112,7 +144,8 @@ class GalleryGroups:
             raise ValueError("Medium nicht verfügbar.")
         if path.suffix == ".wav":
             try:
-                metadata = json.loads(path.with_suffix(".meta").read_text(encoding="utf-8"))
+                from app.privacy import get_vault
+                metadata = get_vault(OUTPUTS.parent).json(path.with_suffix('.meta'))
                 if metadata.get("is_preview"):
                     raise ValueError("Stimmen-Hörproben werden über das Stimmenprofil verwaltet.")
             except (OSError, json.JSONDecodeError):
@@ -123,7 +156,9 @@ class GalleryGroups:
     def kind(path):
         if path.suffix == ".png": return "images"
         if path.parent.name == "TTS": return "speech"
-        data = json.loads(path.with_suffix(".meta").read_text(encoding="utf-8"))
+        from app.privacy import get_vault
+        from app.paths import OUTPUTS
+        data = get_vault(OUTPUTS.parent).json(path.with_suffix('.meta'))
         if data.get('schema')=='opengym.voice.v1':return 'speech'
         return "sound" if data["parameters"].get("mode") == "sound_effects" else "music"
 
@@ -154,7 +189,7 @@ class GalleryGroups:
                 raise ValueError("Wähle ein Zielmedium oder eine Gruppe.")
             for member in [image, target_image] if target_image else [image]:
                 db.execute("INSERT INTO gallery_members VALUES (?,?) ON CONFLICT(image) DO UPDATE SET group_id=excluded.group_id", (member, identity))
-            db.execute("DELETE FROM gallery_groups WHERE id NOT IN (SELECT group_id FROM gallery_members)")
+            db.execute("DELETE FROM gallery_groups WHERE id NOT IN (SELECT group_id FROM gallery_members) AND id NOT IN (SELECT group_id FROM gallery_private_groups)")
         return {"id": identity}
 
     def rename(self, identity, name):
@@ -173,7 +208,7 @@ class GalleryGroups:
     def remove(self, image):
         with self.store.connect() as db:
             db.execute("DELETE FROM gallery_members WHERE image=?", (image,))
-            db.execute("DELETE FROM gallery_groups WHERE id NOT IN (SELECT group_id FROM gallery_members)")
+            db.execute("DELETE FROM gallery_groups WHERE id NOT IN (SELECT group_id FROM gallery_members) AND id NOT IN (SELECT group_id FROM gallery_private_groups)")
 
     def delete_image(self, image):
         path = self.validate_image(image)

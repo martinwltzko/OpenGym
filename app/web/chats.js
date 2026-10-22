@@ -59,18 +59,22 @@ const chatRequestSettings=document.createElement('div');
 chatRequestSettings.className='chat-request-settings';
 chatRequestSettings.innerHTML=`<label class="chat-request-check"><input type="checkbox" id="chat-requests-enabled">Bildanfragen erlauben</label><label>Instruct-Modell<select id="chat-instruct-model"></select></label><label>Bildmodell<select id="chat-image-model"></select></label><label>Bildqualität<select id="chat-image-quality"><option value="standard">Standard · 1024 px · 50 Schritte</option><option value="compact">Kompakt · 768 px · 50 Schritte</option><option value="draft">Entwurf · 512 px · 20 Schritte</option></select></label><p class="form-hint">Nur auf ausdrücklichen Bildwunsch. Pro Gespräch gespeichert; in temporären Chats deaktiviert.</p><button type="button" class="secondary" id="chat-requests-save">Anfragen speichern</button>`;
 $('#dm-thread-screen .chat-settings').append(chatRequestSettings);
-let chatRequestsSignature='',chatRequestsSaving=false;
+let chatRequestsSignature='',chatRequestsSaving=false,chatRequestsDirty=false,chatRequestsIdentity=null;
+chatRequestSettings.addEventListener('change',()=>{chatRequestsDirty=true;});
 $('#chat-requests-save').onclick=()=>action(async()=>{
   const identity=S.state.chat.current;chatRequestsSaving=true;$('#chat-requests-save').disabled=true;
   try{await api('chat/requests',{conversation:identity,enabled:$('#chat-requests-enabled').checked,
     instruct_model:$('#chat-instruct-model').value,image_model:$('#chat-image-model').value,image_quality:$('#chat-image-quality').value});
-    chatRequestsSignature='';await poll(true);toast('Gespeichert.');
-  }finally{chatRequestsSaving=false;$('#chat-requests-save').disabled=false;}
+    chatRequestsDirty=false;chatRequestsSignature='';await poll(true);toast('Gespeichert.');
+  }finally{chatRequestsSaving=false;$('#chat-requests-save').disabled=false;if(S.state?.chat)renderChatRequests(S.state.chat);}
 });
 function renderChatRequests(chat){
   if(!chat.requests_profile||!S.models||chatRequestsSaving)return;
+  if(chat.current!==chatRequestsIdentity){chatRequestsIdentity=chat.current;chatRequestsDirty=false;chatRequestsSignature='';}
+  if(chatRequestsDirty)return;
   const profile=chat.requests_profile;
-  const signature=JSON.stringify([chat.current,profile,chat.temporary,S.models.providers]);
+  const providers=S.models.providers.map(({id,label,installed,capabilities})=>({id,label,installed,capabilities}));
+  const signature=JSON.stringify([chat.current,profile,chat.temporary,providers]);
   if(signature===chatRequestsSignature)return;chatRequestsSignature=signature;
   for(const [id,key,role] of [['#chat-instruct-model','instruct_model','chat'],['#chat-image-model','image_model','text_to_image']]){
     const select=$(id);select.innerHTML=S.models.providers.filter(p=>p.installed&&p.capabilities.includes(role)).map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');select.value=profile[key];
@@ -83,6 +87,7 @@ renderChat = function(chat, force = false) {
   if(chat.private&&!window.OpenGymPrivacy?.hasKey('chat:'+chat.current)){chat.locked=true;chat.messages=[];chat.requests_profile=null;chat.export_file=null;chat.detail='';}
   for(const item of chat.conversations||[])if(item.private&&!window.OpenGymPrivacy?.hasKey('chat:'+item.id)){item.locked=true;item.title='Geschützter Chat';item.preview='Mit PIN entsperren';}
   if(chat.locked){
+    chatRequestsDirty=false;chatRequestsIdentity=null;chatRequestsSignature='';
     $('#chat-messages').replaceChildren();$('#chat-input').value='';
     $('#chat-preferences')?.close();$('#chat-instruct-model').replaceChildren();$('#chat-image-model').replaceChildren();
     if(document.body.classList.contains('conversation-open')&&S.tab==='dms')showDmList();
@@ -178,6 +183,7 @@ document.addEventListener('opengym:privacy-lock',event=>{
     if(row){row.querySelector('strong').textContent='Geschützter Chat';row.querySelector('.conversation-copy>span').textContent='Mit PIN entsperren';}
   }
   if(event.detail.scope==='chat:'+S.state?.chat.current){
+    chatRequestsDirty=false;chatRequestsIdentity=null;chatRequestsSignature='';
     $('#chat-messages').replaceChildren();$('#chat-input').value='';$('#chat-preferences')?.close();
     if(S.state?.chat){S.state.chat.messages=[];S.state.chat.requests_profile=null;S.state.chat.detail='';}
     showDmList();
