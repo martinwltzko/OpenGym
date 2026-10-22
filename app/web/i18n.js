@@ -150,6 +150,8 @@ Wähle einen aufsteigenden Bereich innerhalb der Modellgrenze.|Wähle einen aufs
 Prompt-Stärke|Prompt-Stärke|Prompt strength
 Negative Beschreibung|Negative Beschreibung|Negative prompt
 Anzahl|Anzahl|Count
+Bis zu 100 Bilder, nacheinander erzeugt. Mehrere Bilder landen gemeinsam in einer Spaces-Gruppe.|Bis zu 100 Bilder, nacheinander erzeugt. Mehrere Bilder landen gemeinsam in einer Spaces-Gruppe.|Up to 100 images, generated one at a time. Multiple images are saved together in a Spaces group.
+Bitte eine ganze Bildanzahl zwischen 1 und 100 wählen.|Bitte eine ganze Bildanzahl zwischen 1 und 100 wählen.|Choose a whole number of images between 1 and 100.
 Zufälligen Seed verwenden|Zufälligen Seed verwenden|Use a random seed
 Wenn dein PC gerade arbeitet, kommt dein Bild automatisch in die Warteschlange.|Wenn dein PC gerade arbeitet, kommt dein Bild automatisch in die Warteschlange.|Images are added to the queue while your PC is busy.
 Ein Anfang für deine nächste Idee|Ein Anfang für deine nächste Idee|Ideas to get started
@@ -607,6 +609,8 @@ Stimmenprofil gespeichert. Die eigene Hörprobe wird jetzt erzeugt.|Stimmenprofi
         [/^vor (\d+) (?:Tagen|Tag)$/, m => en ? `${m[1]} days ago` : key],
         [/^(.+) · (\d+(?:[.,]\d+)?) s$/, m => `${translate(m[1], language, true)} · ${en ? m[2].replace(',', '.') : m[2].replace('.', ',')} s`],
         [/^(\d+) Aufnahmen$/, m => en ? `${m[1]} recordings` : key],
+        [/^Bild (\d+)\/(\d+)$/, m => en ? `Image ${m[1]}/${m[2]}` : key],
+        [/^(\d+)\/(\d+) (Bilder|WAVs)$/, m => en ? `${m[1]}/${m[2]} ${m[3]==='Bilder'?'images':'WAVs'}` : key],
         [/^(\d+) Bilder$/, m => en ? `${m[1]} ${m[1]==='1'?'image':'images'}` : m[1]==='1'?'1 Bild':key],
         [/^(\d+(?:\.\d+)?) Sekunden$/, m => en ? `${m[1]} seconds` : key],
         [/^(.+?) · (\d+) Sprachen( · (\d+)\/(\d+) bereit)?$/, m => en ? `${translate(m[1], 'en')} · ${m[2]} languages${m[3] ? ` · ${m[4]}/${m[5]} ready` : ''}` : key],

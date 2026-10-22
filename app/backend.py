@@ -22,6 +22,7 @@ from gradio_presets import fit_size
 from app.gallery import snapshot
 from app.models.registry import ModelRegistry
 from app.jobs import StudioJobs, BusyError, status_html, status_text
+from app.image_generation import ImageGenerationBatch, batch_size
 
 models = ModelRegistry()
 runner = models.binding("text_to_image")
@@ -102,33 +103,10 @@ def generate(prompt, size, ratio, steps, cfg, seed, randomize, count, negative, 
             width=width, height=height, steps=int(steps), cfg=float(cfg),
             seed=base_seed, num_images=1, offload=MEMORY[memory])
         selected.validate(config)
-        if not 1 <= int(count) <= 4:
-            raise ValueError("Create between one and four images.")
-
-        def work(context):
-            context.report(0, desc="Releasing chat model from memory…")
-            prepare_engine(selected)
-            all_images, downloads = [], []
-            for index in range(int(count)):
-                context.check()
-
-                def report(value, desc="Working…", **_):
-                    if isinstance(value, (tuple, list)):
-                        fraction = 0.1 + 0.8 * value[0] / max(1, value[1])
-                    else:
-                        fraction = {"Loading model": 0.01, "Encoding prompt": 0.05,
-                                    "Decoding image": 0.92, "Saving images and parameters": 0.98,
-                                    "Complete": 1.0}.get(desc, float(value))
-                    context.report((index + fraction) / int(count), desc=f"Image {index + 1}/{int(count)} · {desc}")
-
-                paths, metadata, message = selected.generate(
-                    dict(config, seed=(base_seed + index) % 2**32), report, preview=context.preview)
-                all_images.extend(paths)
-                downloads.extend([*paths, metadata])
-                context.publish(label, all_images, downloads, message, base_seed)
-
+        count = batch_size(count)
+        work = ImageGenerationBatch(selected, config, count, label, prepare_engine, ROOT.parents[1])
         submit = jobs.submit if enqueue else jobs.start
-        return submit(label, config["prompt"], base_seed, work, selected.unload)
+        return submit(label, config["prompt"], base_seed, work, selected.unload, items=work.items)
     except (ValueError, RuntimeError) as exc:
         logging.exception("Generation failed")
         raise gr.Error(str(exc)) from exc
@@ -230,7 +208,7 @@ def build_app():
                             with gr.Row():
                                 randomize = gr.Checkbox(True, label="New random seed each time")
                                 seed = gr.Number(value=42, precision=0, minimum=0, maximum=2**32-1, label="Seed")
-                            count = gr.Slider(1, 4, value=1, step=1, label="Number of images", info="Created one at a time to save memory.")
+                            count = gr.Slider(1, 100, value=1, step=1, label="Number of images", info="Created one at a time. Batches are grouped in Spaces.")
                             memory = gr.Dropdown(list(MEMORY), value=next(iter(MEMORY)), label="Memory mode")
                             release = gr.Button("Release model from memory", size="sm")
                         gr.Examples([[p] for p in PROMPTS], inputs=prompt, label="Try an idea", cache_examples=False)
