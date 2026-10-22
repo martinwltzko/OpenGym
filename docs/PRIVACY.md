@@ -6,11 +6,19 @@ Neue PINs bestehen aus genau vier Ziffern, auch mit führenden Nullen. Es gibt k
 
 ## Spaces-Ordner
 
-Öffne einen Bilder-, Musik-, Sound- oder Sprache-Ordner und wähle das Schloss **PIN-Schutz** neben dem Ordnernamen. Geschützt werden die enthaltenen Ausgabedateien, ihre `.meta`-Dateien, Thumbnails, vorhandene KI-Cover und zugeordnete Chat- oder Image-Batch-Ausgabekopien. Auch der Ordnername wird verschlüsselt gespeichert. Andere Ordner bleiben unverändert. Gesperrte Ordner bleiben als neutrale Karte sichtbar; ihre Inhalte werden erst nach der PIN-Eingabe geladen. Audiodateien werden wie Bilder im Browser entschlüsselt.
+Öffne einen Bilder-, Musik-, Sound- oder Sprache-Ordner und wähle das Schloss **PIN-Schutz** neben dem Ordnernamen. Geschützt werden die enthaltenen Ausgabedateien, ihre `.meta`-Dateien, Thumbnails, vorhandene KI-Cover und zugeordnete Chat- oder Image-Batch-Ausgabekopien. Der ursprüngliche Ordnername wird verschlüsselt gespeichert. Beim Aktivieren muss zusätzlich ein frei gewählter öffentlicher Anzeigename angegeben werden. Dieser und ein optionales KI-Cover bleiben auch gesperrt sichtbar. Verwende dafür keine vertraulichen Angaben. Andere Ordner bleiben unverändert; geschützte Inhalte werden erst nach der PIN-Eingabe geladen. Audiodateien werden wie Bilder im Browser entschlüsselt.
 
 Ein Ordner mit bereits geschützten Chat-Bildern verwendet deren bestehenden Chat-PIN. Zwei unabhängige PINs werden nicht übereinandergelegt. Zum Verschieben einzelner Medien zwischen Ordnern muss der eigene Ordner-PIN-Schutz zunächst entfernt werden. **Gruppe auflösen** entfernt nach Bestätigung auch diesen Schutz und stellt die Medien wieder in der Gesamtansicht bereit. **Bild/Audio löschen** entfernt die Datei weiterhin vom Datenträger.
 
 Image-Batch-Ergebnisse werden automatisch gemeinsam gruppiert. Wird dieser Ordner geschützt, verschwinden vorhandene unverschlüsselte ZIP-Caches. Ein anschließend bewusst gestarteter ZIP-Download wird nur im Arbeitsspeicher entschlüsselt zusammengestellt. Hochgeladene Ausgangsbilder und der unabhängige Plugin-Batch-Auftrag werden dadurch nicht verschlüsselt; der Schutz gilt den gewählten Ausgaben und ihren Kopien.
+
+## Namen, Cover und Löschen
+
+Jeder neu aktivierte PIN-Schutz benötigt einen öffentlichen Namen (1–80 Zeichen). Im PIN-Menü kann er geändert werden. Das optionale KI-Cover wird ausdrücklich per Checkbox beauftragt und läuft als eigener Auftrag über die gemeinsame Warteschlange. Nur der öffentliche Name bzw. die eingegebene Cover-Beschreibung werden verwendet, niemals der Chatverlauf. Das öffentliche Cover liegt unter `outputs/privacy-covers/`; private Inhalte bleiben verschlüsselt. Bestehende geschützte Chats ohne Anzeigenamen bleiben unverändert, bis du einen Namen setzt.
+
+**Nach drei falschen PIN-Eingaben wird der betroffene Chat bzw. Ordner samt zugeordneten Ausgabedateien dauerhaft gelöscht.** Der Dialog zeigt die verbleibenden Versuche vor der Eingabe. Der Zähler liegt auf dem Server, wird geräteübergreifend geführt und übersteht einen Neustart. Erfolgreiches Entsperren setzt ihn zurück. Gezählt werden fehlgeschlagene lokale Schlüsselentschlüsselungen; Verbindungsfehler und das Abbrechen des Dialogs zählen nicht. Ist ein Schlüssel beschädigt, schlägt seine Entschlüsselung ebenso fehl wie bei einer falschen PIN. Nach dem dritten Versuch kann die Löschung ohne weiteren Dialog starten.
+
+Manuelles **Ohne PIN dauerhaft löschen** erfordert eine Bestätigung, aber kein Entsperren. In Spaces gibt es dafür zusätzlich im Ordnungsmodus einen Papierkorb am geschützten Ordner. Die bisherige Aktion **Gruppe auflösen** bleibt getrennt: Sie erhält die Dateien und benötigt zum Entfernen der Verschlüsselung weiterhin den PIN. Zugeordnete laufende Aufgaben werden vor einer Löschung abgebrochen; fremde Aufgaben und Dateien bleiben erhalten. Das Löschen verwendet Dateizuordnungen und liest keine geschützten Inhalte. Weil Löschen ohne PIN ausdrücklich erlaubt ist, ist die PIN kein Schutz gegen absichtliches Löschen durch andere Nutzer deines Tailnets.
 
 ## Auf dem Gerät
 
@@ -36,7 +44,7 @@ Beim Aktivieren werden die zugehörigen vorhandenen Dateien verschlüsselt, alte
 
 Wird die erstmalige Verschlüsselung durch einen Schreibfehler oder einen Neustart unterbrochen, meldet OpenGym diesen Zustand. Erneutes Entsperren mit der bereits gewählten PIN setzt sie fort. Erst nach erfolgreichem Abschluss gilt die Migration als fertig. Während laufender Modellaufgaben wird keine bestehende Unterhaltung umgeschrieben.
 
-**PIN-Schutz entfernen** verlangt eine entsperrte Sitzung und eine Bestätigung. Danach werden die zugehörigen Dateien wieder unverschlüsselt gespeichert. **Chat löschen** entfernt wie bisher Verlauf, Gedächtnis, erzeugte Bildoriginale, Chat-Kopien und zugehörige Vorschauen vom Datenträger.
+**PIN-Schutz entfernen** verlangt eine entsperrte Sitzung und eine Bestätigung. Danach werden die zugehörigen Dateien wieder unverschlüsselt gespeichert. **Chat löschen** entfernt auch ohne PIN Verlauf, Gedächtnis, erzeugte Bildoriginale, Chat-Kopien und zugehörige Vorschauen vom Datenträger.
 
 ## English
 
@@ -45,3 +53,5 @@ Open a conversation's title menu and choose **Protect with a PIN**. Protection a
 The PIN stays in your browser. Images are encrypted on disk and decrypted on the viewing device after unlocking. Each browser unlocks separately for 15 minutes; reloading locks it again. PINs and keys are never placed in browser storage. Use localhost or Tailscale HTTPS.
 
 This is encrypted local storage with client-side image decryption, **not zero-knowledge end-to-end encryption against the inference PC**. Local inference temporarily needs the unlocked conversation key in RAM. It is never saved. Existing external copies, backups and OS swap files are outside this protection. Only install trusted plugins.
+
+Public names and explicitly requested AI covers remain visible while locked. Three incorrect PIN entries permanently delete that protected area and its associated output files; successful unlocking resets the server-side counter. Manual deletion requires confirmation but no PIN. Cancelling or network failures do not count as incorrect entries.

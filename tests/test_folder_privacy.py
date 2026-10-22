@@ -62,17 +62,17 @@ class PrivateFolders(unittest.TestCase):
                 scope='space:'+identity;key,config,encoded=credentials(scope);config['pin_digits']=4
                 session=viewer.set('fixture-browser-a')
                 try:
-                    privacy.protect(scope,config,encoded)
+                    privacy.protect(scope,config,encoded,{'name':'Protected fixture'})
                     for path in [*images,*(p.with_suffix('.meta') for p in images),export,export.with_suffix('.meta'),thumb_path,chat_copy,chat_copy.with_suffix('.meta')]:
                         self.assertTrue(path.read_bytes().startswith(MAGIC),path)
                         self.assertNotIn(b'ONLY_FIXTURE_PROMPT',path.read_bytes())
                     self.assertFalse(archive.exists())
                     self.assertNotIn(b'ONLY_FIXTURE_FOLDER_TITLE',groups.store.path.read_bytes())
-                    self.assertEqual(privacy.folders.detail(identity)['name'],'ONLY_FIXTURE_FOLDER_TITLE')
+                    self.assertEqual(privacy.folders.detail(identity)['name'],'Protected fixture')
                     other=viewer.set('fixture-browser-b')
                     try:
                         self.assertTrue(privacy.folders.detail(identity)['locked'])
-                        self.assertEqual(privacy.folders.detail(identity)['name'],'Geschützter Ordner')
+                        self.assertEqual(privacy.folders.detail(identity)['name'],'Protected fixture')
                         with self.assertRaises(Locked):vault.read(images[0])
                         self.assertEqual(privacy.index()['files'],[])
                         privacy.unlock(scope,encoded)
@@ -115,7 +115,7 @@ class PrivateFolders(unittest.TestCase):
                     Image.new('RGB',(3,3),'green').save(cover);cover.with_suffix('.meta').write_text('{}')
                     store=ThumbnailStore(root/'data/opengym.sqlite3',root/'outputs')
                     thumbnail=store.save('TTS/fixture-0.wav',cover,cover='MOSS/fixture-cover.png')
-                    privacy.protect(scope,config,encoded);privacy.lock(scope)
+                    privacy.protect(scope,config,encoded,{'name':'Protected fixture'});privacy.lock(scope)
                     for path in (cover,cover.with_suffix('.meta'),store.directory/Path(thumbnail['url']).name):
                         self.assertTrue(path.read_bytes().startswith(MAGIC))
                     response=snapshot('speech',None,SimpleNamespace(),groups,str,privacy=privacy.folders)
@@ -143,7 +143,7 @@ class PrivateFolders(unittest.TestCase):
                 scope='space:'+identity;_,config,key=credentials(scope)
                 session=viewer.set('fixture-browser')
                 try:
-                    with self.assertRaises(ValueError):privacy.protect(scope,config,key)
+                    with self.assertRaises(ValueError):privacy.protect(scope,config,key,{'name':'Protected fixture'})
                     self.assertFalse(vault.protected(scope))
                     self.assertEqual(images[0].read_bytes(),before)
                 finally:viewer.reset(session)

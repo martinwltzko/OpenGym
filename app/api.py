@@ -39,6 +39,7 @@ def output_path(model, name):
 
 def media_url(path):
     path = Path(path)
+    if path.parent==OUTPUTS/'privacy-covers':return '/api/privacy/covers/'+quote(path.name)
     from app.privacy import get_vault
     scope=get_vault(OUTPUTS.parent).scope_for(path)
     suffix='?private='+quote(scope) if scope else ''
@@ -173,7 +174,24 @@ def router(studio):
 
     @api.post('/privacy/protect')
     def private_protect(data:dict=Body(...)):
-        return invoke(lambda:studio.privacy.protect(data.get('scope'),data.get('config'),data.get('key')))
+        return invoke(lambda:studio.privacy.protect(data.get('scope'),data.get('config'),data.get('key'),data.get('presentation')))
+
+    @api.post('/privacy/presentation')
+    def private_presentation(data:dict=Body(...)):
+        return invoke(lambda:studio.privacy.presentation(data.get('scope'),data.get('presentation')))
+
+    @api.post('/privacy/failure')
+    def private_failure(data:dict=Body(...)):
+        return invoke(lambda:studio.privacy.failure(data.get('scope')))
+
+    @api.post('/privacy/delete')
+    def private_delete(data:dict=Body(...)):
+        return invoke(lambda:studio.privacy.delete(data.get('scope')))
+
+    @api.get('/privacy/covers/{name}')
+    def private_cover(name:str):
+        path=invoke(lambda:studio.privacy.management.cover_file(name))
+        return FileResponse(path,media_type='image/webp',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
 
     @api.post('/privacy/unlock')
     def private_unlock(data:dict=Body(...)):
@@ -312,7 +330,7 @@ def router(studio):
                 if images or folder.get('private'):
                     items.append({"id": "group:"+folder["id"], "type": "group", "group_id": folder["id"],
                         "name": folder["name"], "count": len(images), "created_at": max(folder["created_at"], max((r[2]/1e9 for r in images),default=0)),
-                        "private":folder.get('private',False),"locked":folder.get('locked',False),"privacy_scope":folder['privacy_scope'],"privacy_scopes":folder.get('privacy_scopes',[]),
+                        "private":folder.get('private',False),"locked":folder.get('locked',False),"public_name":folder.get('public_name'),"cover_url":folder.get('cover_url'),"privacy_scope":folder['privacy_scope'],"privacy_scopes":folder.get('privacy_scopes',[]),
                         "previews": [] if folder.get('locked') else [media_url(r[0]) for r in images[:4]]})
         thumbnails.decorate(items)
         items = groups.ordered(items, group)

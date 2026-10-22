@@ -166,9 +166,10 @@ class Roleplay:
             locked=lambda ident:bool(self.privacy and not self.privacy.allowed('roleplay:'+ident))
             is_locked=bool(identity and locked(identity))
             chat=copy.deepcopy(self.get(identity)) if identity and not is_locked else None
-            items=[{'id':row['id'],'title':'Geschützter Chat' if locked(row['id']) else row['title'],'updated_at':row['updated_at'],
+            items=[{'id':row['id'],'title':(self.privacy.label('roleplay:'+row['id']).get('public_name') or 'Geschützter Chat') if locked(row['id']) else row['title'],'updated_at':row['updated_at'],
                 'preview':'Mit PIN entsperren' if locked(row['id']) else next((m['content'][:100] for m in reversed(row['messages']) if m['content']),row['profile']['scenario'][:100]),
                 'private':bool(self.privacy and self.privacy.protected('roleplay:'+row['id'])),'locked':locked(row['id']),
+                **(self.privacy.label('roleplay:'+row['id']) if self.privacy else {}),
                 'memory_state':'locked' if locked(row['id']) else self.memories[row['id']]['compaction']['state']}
                 for row in sorted(self.chats.values(),key=lambda row:row['updated_at'],reverse=True) if row['id'] not in self.deleting]
             return {'chats':items,'chat':chat,'memory':copy.deepcopy(self.memories.get(identity)) if not is_locked else None,'locked':is_locked,
@@ -191,6 +192,8 @@ class Roleplay:
 
     def delete(self,data):
         identity=data.get('id')
+        if self.privacy and self.privacy.protected('roleplay:'+str(identity)):
+            return self.context.privacy.delete('roleplay:'+identity)
         with self.context.jobs.lock,self.lock:
             chat=self.get(identity);self.deleting.add(identity)
             job_ids={chat.get('reply_job'),self.memories[identity]['compaction'].get('job_id')}
@@ -375,7 +378,7 @@ class Roleplay:
         with self.lock:self.get(identity);return self.path(identity)
 
     def call(self,action,data):
-        if self.privacy and data.get('id') and action not in ('state','close'):
+        if self.privacy and data.get('id') and action not in ('state','close','delete'):
             self.privacy.require('roleplay:'+str(data['id']))
         if action=='new':return self.new(data)
         if action=='delete':return self.delete(data)

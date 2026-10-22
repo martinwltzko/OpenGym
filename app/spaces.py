@@ -53,7 +53,7 @@ def snapshot(kind, group, audio, groups, media_url, *, thumbnails=None, contacts
             members = [by_id[member] for member in folder["images"] if member in by_id]
             visible.append({"id": "group:"+folder["id"], "type": "group", "group_id": folder["id"],
                 "name": folder["name"], "count": len(members),
-                "private":folder.get('private',False),"locked":folder.get('locked',False),"privacy_scope":folder.get('privacy_scope','space:'+folder['id']),"privacy_scopes":folder.get('privacy_scopes',[]),
+                "private":folder.get('private',False),"locked":folder.get('locked',False),"public_name":folder.get('public_name'),"cover_url":folder.get('cover_url'),"privacy_scope":folder.get('privacy_scope','space:'+folder['id']),"privacy_scopes":folder.get('privacy_scopes',[]),
                 "previews": [] if folder.get('locked') else [item['thumbnail']['url'] for item in members if item.get('thumbnail') and item['thumbnail'].get('url')][:4],
                 "created_at": max(folder["created_at"], max((item["created_at"] for item in members),default=0))})
     visible.sort(key=lambda item: item["created_at"], reverse=True)

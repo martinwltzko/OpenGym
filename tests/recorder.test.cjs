@@ -38,3 +38,23 @@ test('denied microphone access gives an actionable error',async()=>{
   const f=fixture({getMedia:()=>Promise.reject(error)});await f.recorder.start();
   assert.equal(f.recorder.phase,'idle');assert.match(f.recorder.error,/Website-Einstellungen/);
 });
+
+
+test('iOS permission-sheet visibility changes do not cancel pending access',async()=>{
+  let permit;const f=fixture({getMedia:()=>new Promise(resolve=>permit=resolve)});
+  const starting=f.recorder.start();f.recorder.visibility(true);
+  assert.equal(f.recorder.phase,'requesting');permit(f.stream);await starting;
+  assert.equal(f.recorder.phase,'recording');f.advance(4500);f.recorder.visibility(true);await flush();
+  assert.equal(f.recorder.phase,'ready');
+});
+test('microphone tracks stay alive until the final MP4 data event',async()=>{
+  const f=fixture({mime:'audio/mp4'});await f.recorder.start();f.advance(4000);f.recorder.stop();
+  assert.equal(f.stops(),0);await flush();assert.ok(f.stops()>0);assert.ok(f.recorder.file.size>0);
+});
+test('a rejected advertised format falls back to the browser default',async()=>{
+  const f=fixture({mime:'audio/mp4'}),Base=f.recorder.Recorder;let attempts=0;
+  class SafariRecorder extends Base{constructor(stream,options){attempts++;if(options){const e=new Error('Unsupported encoder');e.name='NotSupportedError';throw e;}super(stream,options);}}
+  f.recorder.Recorder=SafariRecorder;f.recorder.preferMP4=true;
+  await f.recorder.start();assert.equal(f.recorder.phase,'recording');assert.equal(attempts,2);
+  f.advance(4000);f.recorder.stop();await flush();assert.match(f.recorder.file.name,/\.m4a$/);
+});

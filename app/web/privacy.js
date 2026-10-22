@@ -147,7 +147,7 @@
   function ensureDialog(){
     if(dialog)return;
     dialog=document.createElement('dialog');dialog.id='privacy-dialog';dialog.className='sheet privacy-dialog';dialog.setAttribute('aria-labelledby','privacy-title');dialog.setAttribute('translate','no');
-    dialog.innerHTML='<form id="privacy-form"><div class="dialog-heading"><h2 id="privacy-title"></h2><button type="button" class="icon-button" id="privacy-cancel" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><p id="privacy-description"></p><div id="privacy-fields"><label id="privacy-pin-label"><span></span><input id="privacy-pin" type="password" inputmode="numeric" minlength="4" maxlength="4" pattern="[0-9]{4}" autocomplete="off" spellcheck="false" autocapitalize="off" required></label><label id="privacy-repeat-label" hidden><span></span><input id="privacy-repeat" type="password" autocomplete="off"></label></div><p id="privacy-error" role="alert" hidden></p><p id="privacy-security-note" class="form-hint"></p><div class="privacy-actions"><button class="primary" id="privacy-submit" type="submit"></button><button class="secondary" id="privacy-lock" type="button"></button><button class="text-button danger-text" id="privacy-remove" type="button"></button></div><p id="privacy-busy" role="status" hidden><span class="spinner" aria-hidden="true"></span><span></span></p></form>';
+    dialog.innerHTML='<form id="privacy-form"><div class="dialog-heading"><h2 id="privacy-title"></h2><button type="button" class="icon-button" id="privacy-cancel" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><p id="privacy-description"></p><div id="privacy-fields"><label id="privacy-pin-label"><span></span><input id="privacy-pin" type="password" inputmode="numeric" minlength="4" maxlength="4" pattern="[0-9]{4}" autocomplete="off" spellcheck="false" autocapitalize="off" required></label><label id="privacy-repeat-label" hidden><span></span><input id="privacy-repeat" type="password" autocomplete="off"></label></div><div id="privacy-presentation"><label><span id="privacy-name-label"></span><input id="privacy-name" maxlength="80" required autocomplete="off"></label><p id="privacy-public-note" class="form-hint"></p><label class="privacy-cover-check"><input id="privacy-generate-cover" type="checkbox"><span id="privacy-cover-label"></span></label><div id="privacy-cover-options" hidden><label><span id="privacy-cover-prompt-label"></span><textarea id="privacy-cover-prompt" maxlength="1000" rows="2"></textarea></label><label><span id="privacy-cover-model-label"></span><select id="privacy-cover-model"></select></label></div><p id="privacy-cover-state" class="form-hint"></p></div><p id="privacy-attempt-warning" class="danger-text"></p><p id="privacy-error" role="alert" hidden></p><p id="privacy-security-note" class="form-hint"></p><div class="privacy-actions"><button class="primary" id="privacy-submit" type="submit"></button><button class="secondary" id="privacy-lock" type="button"></button><button class="text-button danger-text" id="privacy-remove" type="button"></button><button class="text-button danger-text" id="privacy-delete" type="button"></button></div><p id="privacy-busy" role="status" hidden><span class="spinner" aria-hidden="true"></span><span></span></p></form>';
     document.body.append(dialog);
     const q=id=>dialog.querySelector('#privacy-'+id);
     q('cancel').onclick=()=>{if(!busy)dialog.close();};
@@ -158,16 +158,29 @@
       let result=null;
       try{
         const pin=q('pin').value,scope=activeScope;
+        const presentation={name:q('name').value.trim(),generate_cover:q('generate-cover').checked,prompt:q('cover-prompt').value,model:q('cover-model').value||null};
+        if(mode==='manage'){await rpc('presentation',{scope,presentation});await refresh();setBusy(false);dialog.close();changed(scope);return;}
         result=mode==='protect'?await createProtection(root.crypto,pin,scope):await unlockProtection(root.crypto,pin,scope,status(scope).config);
         q('pin').value=q('repeat').value='';
-        await rpc(mode==='protect'?'protect':'unlock',{scope,config:result.config,key:result.key});
+        await rpc(mode==='protect'?'protect':'unlock',{scope,config:result.config,key:result.key,presentation});
         result.key=null;remember(scope,result.privateKey);await refresh();
         const done=resolveDialog;resolveDialog=null;setBusy(false);dialog.close();changed(scope);done?.(true);
       }catch(error){
+        if(mode==='unlock'&&error.name==='OperationError'&&!result){
+          try{
+            const scope=activeScope,attempt=await rpc('failure',{scope});
+            await refresh();
+            if(attempt.deleted){wipe(scope);setBusy(false);dialog.close();changed(scope);root.alert(copy('Nach drei falschen PIN-Eingaben dauerhaft gelöscht.','Permanently deleted after three incorrect PIN entries.'));return;}
+            q('attempt-warning').textContent=copy('Verbleibende Versuche: '+attempt.remaining+'. Danach wird dauerhaft gelöscht.','Attempts left: '+attempt.remaining+'. Permanent deletion follows.');
+            error=new Error(copy('PIN falsch. Noch '+attempt.remaining+' Versuch(e), danach wird dauerhaft gelöscht.','Incorrect PIN. '+attempt.remaining+' attempt(s) left before permanent deletion.'));
+          }catch(failure){error=failure;}
+        }
         q('pin').value=q('repeat').value='';
         q('error').textContent=error.name==='OperationError'?copy('PIN falsch oder Schlüssel beschädigt.','Incorrect PIN or damaged key.'):error.message;q('error').hidden=false;q('pin').focus();
-      }finally{if(result)result.key=null;setBusy(false);}
+      }finally{if(result)result.key=null;setBusy(false);if(dialog.open&&mode!=='manage'&&!q('error').hidden)q('pin').focus();}
     };
+    q('generate-cover').onchange=()=>{q('cover-options').hidden=!q('generate-cover').checked;};
+    q('delete').onclick=()=>removeProtected(activeScope);
     q('lock').onclick=async()=>{const scope=activeScope;dialog.close();await lock(scope);};
     q('remove').onclick=async()=>{
       if(!confirm(copy('PIN-Schutz entfernen? Die zugehörigen Dateien werden wieder unverschlüsselt auf diesem PC gespeichert.','Remove PIN protection? The associated files will be stored unencrypted on this PC.')))return;
@@ -178,7 +191,7 @@
   }
   function setBusy(value){
     busy=value;if(!dialog)return;
-    dialog.querySelectorAll('button,input').forEach(node=>node.disabled=value);
+    dialog.querySelectorAll('button,input,textarea,select').forEach(node=>node.disabled=value);
     dialog.querySelector('#privacy-busy').hidden=!value;dialog.setAttribute('aria-busy',String(value));
   }
   async function show(scope,unlockOnly=false){
@@ -189,6 +202,18 @@
     const q=id=>dialog.querySelector('#privacy-'+id),record=status(scope);
     activeScope=scope;mode=!record.protected?'protect':record.locked||!keys.has(scope)?'unlock':'manage';
     const folder=scope.startsWith('space:');
+    q('presentation').hidden=mode==='unlock';q('name').required=mode!=='unlock';q('name').value=record.public_name||'';
+    q('name-label').textContent=copy('Öffentlicher Name','Public name');
+    q('public-note').textContent=copy('Name und Cover bleiben auch gesperrt sichtbar. Verwende keine vertraulichen Angaben.','Name and cover remain visible while locked. Do not use confidential details.');
+    q('cover-label').textContent=copy('KI-Cover über die Warteschlange erzeugen','Generate an AI cover through the queue');
+    q('generate-cover').checked=false;q('cover-options').hidden=true;q('cover-prompt').value='';
+    q('cover-prompt-label').textContent=copy('Cover-Beschreibung (optional)','Cover description (optional)');
+    q('cover-model-label').textContent=copy('Bildmodell','Image model');
+    q('cover-state').textContent=record.cover_status?copy('Cover: ','Cover: ')+({queued:copy('eingereiht','queued'),running:copy('wird erzeugt','generating'),ready:copy('bereit','ready'),failed:copy('fehlgeschlagen','failed'),cancelled:copy('abgebrochen','cancelled')}[record.cover_status]||record.cover_status)+(record.cover_error?' · '+record.cover_error:''):'';
+    q('cover-model').replaceChildren();
+    try{const response=await nativeFetch('/api/models');if(response.ok){const models=await response.json();for(const model of models.providers.filter(item=>item.installed&&item.capabilities.includes('text_to_image'))){const option=document.createElement('option');option.value=model.id;option.textContent=model.label;q('cover-model').append(option);}q('cover-model').value=models.defaults.text_to_image;}}catch{}
+    q('attempt-warning').textContent=copy('Nach 3 falschen PIN-Eingaben werden dieser '+(folder?'Ordner':'Chat')+' und alle zugehörigen Dateien dauerhaft gelöscht. Verbleibende Versuche: '+(record.attempts_remaining??3)+'.','After 3 incorrect PIN entries, this '+(folder?'folder':'chat')+' and all associated files are permanently deleted. Attempts left: '+(record.attempts_remaining??3)+'.');
+    q('delete').hidden=mode==='protect';q('delete').textContent=copy('Ohne PIN dauerhaft löschen …','Permanently delete without PIN …');
     q('title').textContent=mode==='protect'?(folder?copy('Ordner mit PIN schützen','Protect folder with a PIN'):copy('Chat mit PIN schützen','Protect chat with a PIN')):mode==='unlock'?(folder?copy('Geschützter Ordner','Protected folder'):copy('Geschützter Chat','Protected chat')):copy('PIN-Schutz','PIN protection');
     q('description').textContent=record.pending?copy('Gib die gewählte PIN ein, um die Verschlüsselung abzuschließen.','Enter your chosen PIN to complete encryption.'):mode==='protect'?copy('Vier Ziffern. Dateien und Vorschauen werden verschlüsselt gespeichert.','Four digits. Files and previews are stored encrypted.'):mode==='unlock'?copy('Nur auf diesem Gerät für 15 Minuten entsperren.','Unlock on this device for 15 minutes.'):copy('Nach 15 Minuten oder beim Neuladen wird wieder gesperrt.','Locks again after 15 minutes or when the page reloads.');
     q('security-note').textContent=mode==='protect'?copy('Die PIN bleibt im Browser. Vergessene PINs können nicht zurückgesetzt werden.','The PIN stays in your browser. Forgotten PINs cannot be reset.'):'';
@@ -197,13 +222,19 @@
     if(four)q('pin').setAttribute('pattern','[0-9]{4}');else q('pin').removeAttribute('pattern');
     q('pin-label').querySelector('span').textContent=four?copy('4-stellige PIN','4-digit PIN'):copy('PIN / Passphrase','PIN / passphrase');
     q('fields').hidden=mode==='manage';q('pin').required=mode!=='manage';q('repeat-label').hidden=true;q('repeat').required=false;
-    q('submit').hidden=mode==='manage';q('submit').textContent=mode==='protect'?copy('Verschlüsseln & schützen','Encrypt & protect'):copy('Entsperren','Unlock');
+    q('submit').hidden=false;q('submit').textContent=mode==='protect'?copy('Verschlüsseln & schützen','Encrypt & protect'):mode==='manage'?copy('Speichern','Save'):copy('Entsperren','Unlock');
     q('lock').hidden=mode!=='manage';q('lock').textContent=copy('Jetzt sperren','Lock now');q('remove').hidden=mode!=='manage';q('remove').textContent=copy('PIN-Schutz entfernen …','Remove PIN protection …');
     q('busy').querySelector('span:last-child').textContent=copy('Verschlüsselung wird verarbeitet …','Processing encryption …');q('error').hidden=true;
-    dialog.showModal();if(mode!=='manage')q('pin').focus();
+    dialog.showModal();if(mode==='unlock')q('pin').focus();else q('name').focus();
     return new Promise(resolve=>{resolveDialog=resolve;});
   }
-  root.OpenGymPrivacy={manage:scope=>show(scope),unlock:scope=>show(scope,true),lock,status,ready:()=>ready,refresh,hasKey:scope=>(keys.get(scope)?.expires||0)>Date.now(),scopeFor};
+  async function removeProtected(scope){
+    if(!confirm(copy('Diesen geschützten Bereich und alle zugehörigen Dateien endgültig löschen? Die PIN ist dafür nicht erforderlich.','Permanently delete this protected area and all associated files? No PIN is required.')))return false;
+    setBusy(true);
+    try{await rpc('delete',{scope});wipe(scope);await refresh();setBusy(false);dialog?.close();changed(scope);return true;}
+    catch(error){root.alert(error.message);return false;}finally{setBusy(false);}
+  }
+  root.OpenGymPrivacy={remove:removeProtected,manage:scope=>show(scope),unlock:scope=>show(scope,true),lock,status,ready:()=>ready,refresh,hasKey:scope=>(keys.get(scope)?.expires||0)>Date.now(),scopeFor};
   document.addEventListener('click',event=>{
     const media=event.target.closest('img[data-private-scope]');
     if(media&&!root.OpenGymPrivacy.hasKey(media.dataset.privateScope)){

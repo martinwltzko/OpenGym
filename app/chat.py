@@ -143,6 +143,10 @@ class ChatService:
         return self._new(temporary)
 
     def delete(self, conversation_id):
+        scope='chat:'+str(conversation_id)
+        if self.privacy and self.privacy.protected(scope) and hasattr(self.privacy,'delete_handler'):
+            self.privacy.delete_handler(scope)
+            return self.snapshot()
         from app.chat_assets import ChatAssets, cancel_chat_jobs, wait_for_chat_jobs
         # Admission lock first, matching send(); deletion works while any other job runs.
         with self.jobs.lock, self.lock:
@@ -205,11 +209,12 @@ class ChatService:
             conversation = self.conversations[conversation_id]
             ordered = sorted(self.conversations.values(), key=lambda item: item["updated_at"], reverse=True)
             def locked(item):return bool(self.privacy and not self.privacy.allowed('chat:'+item['id']))
-            choices = [('Geschützter Chat' if locked(item) else item["title"], item["id"]) for item in ordered]
-            conversations = [{"id": item["id"], "title": 'Geschützter Chat' if locked(item) else item["title"], "updated_at": item["updated_at"],
+            label=lambda item:self.privacy.label('chat:'+item['id']) if self.privacy else {}
+            choices = [(label(item).get('public_name') or 'Geschützter Chat' if locked(item) else item['title'],item['id']) for item in ordered]
+            conversations = [{"id": item["id"], "title": (label(item).get('public_name') or 'Geschützter Chat') if locked(item) else item["title"], "updated_at": item["updated_at"],
                 "preview": next((m["content"][:140] for m in reversed(item["messages"]) if m["content"]), "Noch keine Nachrichten"),
                 "messages": len(item["messages"]), "temporary": item.get("temporary", False),
-                "private":bool(self.privacy and self.privacy.protected('chat:'+item['id'])),"locked":locked(item)} for item in ordered]
+                "private":bool(self.privacy and self.privacy.protected('chat:'+item['id'])),"locked":locked(item),**label(item)} for item in ordered]
             for item in conversations:
                 if item['locked']:item.update(preview='Mit PIN entsperren',messages=0)
             messages = []

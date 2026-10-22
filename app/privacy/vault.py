@@ -27,6 +27,9 @@ class Vault:
                 CREATE TABLE IF NOT EXISTS protected_chats(scope TEXT PRIMARY KEY, config TEXT NOT NULL,pending INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS protected_files(path TEXT PRIMARY KEY,scope TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS protected_jobs(id TEXT PRIMARY KEY,scope TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS protection_labels(scope TEXT PRIMARY KEY,name TEXT NOT NULL,cover TEXT,cover_status TEXT,cover_error TEXT,cover_job TEXT);
+                CREATE TABLE IF NOT EXISTS protection_attempts(scope TEXT PRIMARY KEY,count INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS protected_caches(path TEXT PRIMARY KEY,scope TEXT NOT NULL);
             ''')
             if 'pending' not in [row[1] for row in db.execute('PRAGMA table_info(protected_chats)')]:
                 db.execute('ALTER TABLE protected_chats ADD COLUMN pending INTEGER NOT NULL DEFAULT 0')
@@ -56,10 +59,18 @@ class Vault:
     def complete(self,scope):
         with self.connect() as db:db.execute('UPDATE protected_chats SET pending=0 WHERE scope=?',(scope,))
 
+    def label(self,scope):
+        with self.connect() as db:
+            row=db.execute('SELECT name,cover,cover_status,cover_error FROM protection_labels WHERE scope=?',(scope,)).fetchone()
+        return {'public_name':row[0] if row else None,'cover_url':'/api/privacy/covers/'+row[1] if row and row[1] else None,
+                'cover_file':row[1] if row else None,'cover_status':row[2] if row else None,'cover_error':row[3] if row else None}
+
     def public(self,scope):
         config=self.config(scope)
         with self.connect() as db:row=db.execute('SELECT pending FROM protected_chats WHERE scope=?',(scope,)).fetchone()
-        return {'scope':scope,'protected':bool(config),'locked':bool(config and not self.allowed(scope)),'config':config,'pending':bool(row and row[0])}
+        with self.connect() as db:attempt=db.execute('SELECT count FROM protection_attempts WHERE scope=?',(scope,)).fetchone()
+        return {'scope':scope,'protected':bool(config),'locked':bool(config and not self.allowed(scope)),'config':config,'pending':bool(row and row[0]),
+                'attempts_remaining':max(0,3-(attempt[0] if attempt else 0)),**self.label(scope)}
 
     def grant(self,scope,encoded_key):
         session=viewer.get()
@@ -114,6 +125,20 @@ class Vault:
         path=Path(path).resolve();outputs=(self.root/'outputs').resolve()
         if not path.is_relative_to(outputs) or path==outputs:raise ValueError('Ungültiger privater Ausgabepfad.')
         return path.relative_to(self.root).as_posix()
+
+    def cache_path(self,path):
+        path=Path(path).resolve();base=(self.root/'inference').resolve()
+        allowed=[base/'MOSS/cache/live-previews',base/'MOSS/cache/moss-runs',base/'Qwen-Image/cache/live-previews']
+        import re
+        if not path.is_relative_to(base) or path.parent not in [item.resolve() for item in allowed] or not re.fullmatch('[a-f0-9-]{32,36}',path.name):raise ValueError('Ungültiger Vorschaupfad.')
+        return path
+
+    def register_cache(self,path,scope):
+        path=self.cache_path(path).relative_to(self.root).as_posix();scope_id(scope)
+        with self.connect() as db:
+            other=db.execute('SELECT scope FROM protected_caches WHERE path=?',(path,)).fetchone()
+            if other and other[0]!=scope:raise ValueError('Die Vorschau gehört zu einem anderen Bereich.')
+            db.execute('INSERT OR REPLACE INTO protected_caches VALUES (?,?)',(path,scope))
 
     def register_file(self,path,scope):
         path=self.relative(path);scope_id(scope)
@@ -186,7 +211,14 @@ class Vault:
         return job
 
     def forget(self,scope):
+        name=self.label(scope).get('cover_file')
+        if name:
+            import re
+            if re.fullmatch('[a-f0-9]{32}-[a-f0-9]{12}\\.webp',name):
+                base=(self.root/'outputs/privacy-covers').resolve();path=(base/name).resolve()
+                if path.parent==base and path.is_relative_to((self.root/'outputs').resolve()):path.unlink(missing_ok=True)
         with self.connect() as db:
+            db.execute('DELETE FROM protection_labels WHERE scope=?',(scope,));db.execute('DELETE FROM protection_attempts WHERE scope=?',(scope,));db.execute('DELETE FROM protected_caches WHERE scope=?',(scope,))
             db.execute('DELETE FROM protected_files WHERE scope=?',(scope,));db.execute('DELETE FROM protected_jobs WHERE scope=?',(scope,))
             db.execute('DELETE FROM protected_chats WHERE scope=?',(scope,))
         with self.lock:

@@ -164,7 +164,7 @@ class ImageBatch(unittest.TestCase):
                 privacy=PrivacyService(studio,service.vault)
                 _,config,key=credentials(scope);session=viewer.set('fixture-browser')
                 try:
-                    privacy.protect(scope,config,key)
+                    privacy.protect(scope,config,key,{'name':'Protected fixture'})
                     self.assertFalse(archive.exists())
                     for item in batch['items']:
                         self.assertTrue((root/'outputs'/item['asset']).read_bytes().startswith(MAGIC))

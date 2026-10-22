@@ -88,7 +88,8 @@ document.addEventListener('click', event => {
   }
   if (event.target.closest('#voice-back,[data-nav],[data-tab]')) microphoneRecorder.stop();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) microphoneRecorder.stop(); });
+// iOS permission sheets can temporarily hide the page; keep a pending request alive.
+document.addEventListener('visibilitychange', () => microphoneRecorder.visibility(document.hidden));
 document.addEventListener('opengym-reference-reset', () => {
   microphoneRecorder.discard();
   $('#voice-reference').value=''; $('#voice-new-profile-photo').value='';

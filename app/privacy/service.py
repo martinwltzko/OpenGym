@@ -15,9 +15,16 @@ class PrivacyService:
         self.studio,self.vault=studio,vault
         from app.privacy.folders import FolderPrivacy
         self.folders=FolderPrivacy(studio,vault)
+        from app.privacy.management import ProtectionManagement
+        self.management=ProtectionManagement(self)
+        vault.delete_handler=self.delete
 
     def expire(self):
         self.vault.expire()
+        with self.vault.connect() as db:pending=[row[0] for row in db.execute('SELECT scope FROM protection_attempts WHERE count>=3')]
+        for scope in pending:
+            try:self.delete(scope)
+            except (ValueError,OSError,RuntimeError):pass
         with self.vault.connect() as db:scopes=[row[0] for row in db.execute('SELECT scope FROM protected_chats')]
         with self.studio.jobs.lock:
             for scope in scopes:
@@ -135,7 +142,22 @@ class PrivacyService:
         if groups.store.path.resolve()!=service.store.path.resolve():groups.store.compact_storage()
         self.vault.complete(scope)
 
-    def protect(self,scope,config,key):
+    def delete(self,scope):return self.management.delete(scope)
+
+    def failure(self,scope):return self.management.failure(scope)
+
+    def presentation(self,scope,value):
+        scope_id(scope)
+        with self.management.lock:return self.management.save(scope,value)
+
+    def protect(self,scope,config,key,presentation=None):
+        options=self.management.options(presentation)
+        with self.management.lock:
+            result=self._protect(scope,config,key)
+            result.update(self.management.save(scope,options))
+            return result
+
+    def _protect(self,scope,config,key):
         scope_id(scope)
         if not isinstance(config,dict):raise ValueError('PIN-Konfiguration fehlt.')
         private_key(key,config.get('public_key'))  # verify possession before changing any stored data
@@ -172,6 +194,14 @@ class PrivacyService:
         return {'protected':True,'scope':scope}
 
     def unlock(self,scope,key):
+        with self.management.lock:
+            if self.vault.public(scope)['attempts_remaining']==0:
+                self.delete(scope);raise ValueError('Nach drei falschen PIN-Eingaben gelöscht.')
+            result=self._unlock(scope,key)
+            self.management.reset(scope)
+            return result
+
+    def _unlock(self,scope,key):
         scope_id(scope)
         if scope.startswith('space:'):return self.folders.unlock(scope,key)
         prefix,identity,service,chats=self.target(scope)

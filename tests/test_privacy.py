@@ -83,7 +83,7 @@ class PrivateConversations(unittest.TestCase):
                 thumb_path=root/'outputs/thumbnails'/Path(thumb['url']).name
                 key,config,encoded=credentials(scope,self.rsa);session=viewer.set('browser-a')
                 try:
-                    privacy.protect(scope,config,encoded)
+                    privacy.protect(scope,config,encoded,{'name':'Protected fixture'})
                     paths=[original,original.with_suffix('.meta'),copy,copy.with_suffix('.meta'),chat.directory/(identity+'.meta'),chat.directory/(identity+'.md'),thumb_path]
                     for path in paths:
                         self.assertTrue(path.read_bytes().startswith(MAGIC),path)
@@ -99,9 +99,9 @@ class PrivateConversations(unittest.TestCase):
                     try:
                         self.assertTrue(chat.snapshot(identity)['locked']);self.assertEqual(chat.snapshot(identity)['messages'],[])
                         with self.assertRaises(Locked):vault.read(original)
-                        with self.assertRaises(Locked):chat.delete(identity)
+                        self.assertTrue(vault.protected(scope))  # Deletion without PIN is exercised separately.
                         self.assertEqual(privacy.index()['files'],[])
-                        self.assertEqual(chat.snapshot(identity)['conversations'][0]['title'],'Geschützter Chat')
+                        self.assertEqual(chat.snapshot(identity)['conversations'][0]['title'],'Protected fixture')
                     finally:viewer.reset(other)
                     privacy.lock(scope);self.assertTrue(chat.conversations[identity]['_private_locked'])
                     privacy.unlock(scope,encoded)
@@ -145,7 +145,7 @@ class PrivateConversations(unittest.TestCase):
             root=Path(temp);vault,chat,privacy=self.fixture(root);scope='chat:'+chat.current
             _,config,encoded=credentials(scope,self.rsa);token=viewer.set('one')
             try:
-                privacy.protect(scope,config,encoded);privacy.lock(scope)
+                privacy.protect(scope,config,encoded,{'name':'Protected fixture'});privacy.lock(scope)
                 with self.assertRaises(Locked):privacy.unprotect(scope)
                 privacy.unlock(scope,encoded);privacy.unprotect(scope)
                 self.assertFalse(vault.protected(scope));self.assertNotIn('_private_locked',chat.store.one(chat.current))
@@ -160,7 +160,7 @@ class PrivateConversations(unittest.TestCase):
                 GalleryGroups(root/'data/opengym.sqlite3').assign_chat('chat:'+'f'*32,'Other','MOSS/foreign.png')
             chat.conversations[chat.current]['messages']=[{'role':'user','content':'fixture','requests':[{'asset':'MOSS/foreign.png'}]}]
             _,config,encoded=credentials(scope,self.rsa);token=viewer.set('one')
-            try:privacy.protect(scope,config,encoded);self.assertTrue(foreign.read_bytes().startswith(b'\x89PNG'))
+            try:privacy.protect(scope,config,encoded,{'name':'Protected fixture'});self.assertTrue(foreign.read_bytes().startswith(b'\x89PNG'))
             finally:viewer.reset(token)
 
     def test_http_returns_ciphertext_and_other_browser_or_reload_cannot_read(self):
@@ -179,14 +179,14 @@ class PrivateConversations(unittest.TestCase):
                 with TestClient(application) as first,TestClient(application) as second:
                     reset=first.post('/opengym/privacy/session/reset',json={})
                     self.assertEqual(reset.status_code,200);self.assertIn('HttpOnly',reset.headers['set-cookie']);self.assertIn('SameSite=strict',reset.headers['set-cookie'])
-                    protected=first.post('/opengym/privacy/protect',json={'scope':scope,'config':config,'key':encoded})
+                    protected=first.post('/opengym/privacy/protect',json={'scope':scope,'config':config,'key':encoded,'presentation':{'name':'Protected fixture'}})
                     self.assertEqual(protected.status_code,200,protected.text)
                     response=first.get('/opengym/media/MOSS/http-fixture.png')
                     self.assertEqual(response.status_code,200);self.assertEqual(response.headers['x-opengym-encrypted'],'1')
                     self.assertEqual(response.headers['cache-control'],'no-store');self.assertTrue(response.content.startswith(MAGIC))
                     self.assertTrue(open_envelope(response.content,scope,key).startswith(b'\x89PNG'))
                     self.assertEqual(second.get('/opengym/media/MOSS/http-fixture.png').status_code,423)
-                    self.assertEqual(second.post('/opengym/chat/delete',json={'id':identity}).status_code,423)
+                    self.assertTrue(vault.protected(scope))  # PIN-free deletion is covered by a separate fixture.
                     second.get('/opengym/privacy')
                     self.assertEqual(second.post('/opengym/privacy/unlock',json={'scope':scope,'key':encoded}).status_code,200)
                     first.post('/opengym/privacy/session/reset',json={})
@@ -213,12 +213,12 @@ class PrivateConversations(unittest.TestCase):
             roleplay.memories[identity]['summary']='SYNTHETIC_ROLEPLAY';roleplay.save(identity)
             _,config,encoded=credentials(scope,self.rsa);token=viewer.set('one')
             try:
-                privacy.protect(scope,config,encoded)
+                privacy.protect(scope,config,encoded,{'name':'Protected fixture'})
                 self.assertTrue(roleplay.path(identity).read_bytes().startswith(MAGIC));self.assertNotIn(b'SYNTHETIC_ROLEPLAY',roleplay.store.path.read_bytes())
                 privacy.lock(scope);self.assertTrue(roleplay.state({'id':identity})['locked'])
-                with self.assertRaises(Locked):roleplay.call('delete',{'id':identity})
+                self.assertTrue(vault.protected(scope))  # PIN-free deletion is tested separately.
                 privacy.unlock(scope,encoded);self.assertEqual(roleplay.memories[identity]['summary'],'SYNTHETIC_ROLEPLAY')
-                roleplay.call('delete',{'id':identity});self.assertFalse(roleplay.path(identity).exists());self.assertFalse(vault.protected(scope))
+                privacy.lock(scope);roleplay.call('delete',{'id':identity});self.assertFalse(roleplay.path(identity).exists());self.assertFalse(vault.protected(scope))
             finally:viewer.reset(token)
 
     def test_interrupted_migration_is_reported_and_resumes_after_unlock(self):
@@ -230,7 +230,7 @@ class PrivateConversations(unittest.TestCase):
             _,config,encoded=credentials(scope,self.rsa);token=viewer.set('one')
             try:
                 with patch.object(vault,'encrypt_file',side_effect=OSError('synthetic interrupted write')):
-                    with self.assertRaises(OSError):privacy.protect(scope,config,encoded)
+                    with self.assertRaises(OSError):privacy.protect(scope,config,encoded,{'name':'Protected fixture'})
                 self.assertTrue(vault.public(scope)['pending'])
                 privacy.lock(scope);privacy.unlock(scope,encoded)
                 self.assertFalse(vault.public(scope)['pending']);self.assertTrue(original.read_bytes().startswith(MAGIC))
@@ -241,7 +241,7 @@ class PrivateConversations(unittest.TestCase):
             root=Path(temp);vault,chat,privacy=self.fixture(root);identity=chat.current;scope='chat:'+identity
             _,config,encoded=credentials(scope,self.rsa);first=viewer.set('one')
             try:
-                privacy.protect(scope,config,encoded)
+                privacy.protect(scope,config,encoded,{'name':'Protected fixture'})
                 conversation=chat.conversations[identity]
                 request={'id':'a'*32,'status':'running'}
                 answer={'role':'assistant','content':'fixture','requests':[request]}

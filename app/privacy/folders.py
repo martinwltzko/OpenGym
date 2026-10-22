@@ -34,6 +34,8 @@ class FolderPrivacy:
             marker=db.execute('SELECT kind FROM gallery_private_groups WHERE group_id=?',(identity,)).fetchone()
         detail['kind']=marker[0] if marker else 'images'
         if not detail['locked'] and row:detail.update(json.loads(self.vault.open(scope,row[0])))
+        label=self.vault.label(scope);detail.update(label)
+        if label.get('public_name'):detail['name']=label['public_name']
         return detail
 
     def metadata(self, scope, value):
@@ -171,6 +173,7 @@ class FolderPrivacy:
         name=str(name or '').strip()
         if not 1<=len(name)<=80:raise ValueError('Bitte einen Gruppennamen mit 1 bis 80 Zeichen eingeben.')
         self.metadata(scope,{'name':name})
+        with self.vault.connect() as db:db.execute('UPDATE protection_labels SET name=? WHERE scope=?',(name,scope))
 
     def unprotect(self, scope):
         self.target(scope);self.vault.require(scope)
@@ -199,7 +202,9 @@ class FolderPrivacy:
             scopes=list(dict.fromkeys(scope for asset in folder['images'] if (scope:=self.vault.scope_for(self.vault.root/'outputs'/asset))))
             folder.update(private=bool(scopes),locked=any(not self.vault.allowed(scope) for scope in scopes),
                           privacy_scope=scopes[0] if scopes else 'space:'+folder['id'],privacy_scopes=scopes)
-            if folder['locked']:folder['name']=TITLE
+            label=self.vault.label(scopes[0]) if len(scopes)==1 else {}
+            folder.update(label)
+            if folder['locked']:folder['name']=label.get('public_name') or TITLE
         return folder
 
     def mutable(self, identity=None, asset=None):

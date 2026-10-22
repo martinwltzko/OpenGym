@@ -51,7 +51,7 @@ renderConversationList = function(chat) {
   const items = chat.conversations || [];
   $('#conversation-list').innerHTML = items.length ? items.map(c => {
     const active = S.state.job.active && S.state.job.kind === 'chat' && chat.active_conversation === c.id;
-    return `<div class="conversation-item" data-chat-id="${esc(c.id)}"><button class="conversation-delete" data-delete-chat="${esc(c.id)}" aria-label="Gespräch löschen: ${esc(c.title)}">${icon('trash')}</button><button class="conversation-row" data-conversation="${esc(c.id)}"><span class="avatar qwen-avatar">${c.temporary ? '◌' : 'Q'}</span><span class="conversation-copy"><strong>${esc(c.title === 'New conversation' ? 'Neues Gespräch' : c.title)}</strong><span class="${active ? 'typing' : ''}">${c.temporary ? '<b class="temporary-badge">Temporär</b> · ' : ''}${esc(active ? 'Qwen schreibt …' : c.preview.replace(/\*\*/g, ''))}</span></span><time>${c.updated_at ? esc(age(c.updated_at)) : ''}</time></button></div>`;
+    return `<div class="conversation-item" data-chat-id="${esc(c.id)}"><button class="conversation-delete" data-delete-chat="${esc(c.id)}" aria-label="Gespräch löschen: ${esc(c.title)}">${icon('trash')}</button><button class="conversation-row" data-conversation="${esc(c.id)}"><span class="avatar qwen-avatar">${c.cover_url?`<img src="${esc(c.cover_url)}" alt="" loading="lazy">`:c.temporary?'◌':'Q'}</span><span class="conversation-copy"><strong translate="no">${esc(c.title === 'New conversation' ? 'Neues Gespräch' : c.title)}</strong><span class="${active ? 'typing' : ''}">${c.temporary ? '<b class="temporary-badge">Temporär</b> · ' : ''}${esc(active ? 'Qwen schreibt …' : c.preview.replace(/\*\*/g, ''))}</span></span><time>${c.updated_at ? esc(age(c.updated_at)) : ''}</time></button></div>`;
   }).join('') : '<div class="empty"><h3>Keine Gespräche</h3></div>';
 };
 const baseRenderChat = renderChat;
@@ -85,7 +85,7 @@ function renderChatRequests(chat){
 }
 renderChat = function(chat, force = false) {
   if(chat.private&&!window.OpenGymPrivacy?.hasKey('chat:'+chat.current)){chat.locked=true;chat.messages=[];chat.requests_profile=null;chat.export_file=null;chat.detail='';}
-  for(const item of chat.conversations||[])if(item.private&&!window.OpenGymPrivacy?.hasKey('chat:'+item.id)){item.locked=true;item.title='Geschützter Chat';item.preview='Mit PIN entsperren';}
+  for(const item of chat.conversations||[])if(item.private&&!window.OpenGymPrivacy?.hasKey('chat:'+item.id)){item.locked=true;item.title=item.public_name||'Geschützter Chat';item.preview='Mit PIN entsperren';}
   if(chat.locked){
     chatRequestsDirty=false;chatRequestsIdentity=null;chatRequestsSignature='';
     $('#chat-messages').replaceChildren();$('#chat-input').value='';
@@ -125,7 +125,6 @@ $('#chat-messages').addEventListener('click',e=>{
 async function confirmDeleteChat(identity) {
   const conversation = S.state?.chat.conversations.find(c => c.id === identity);
   if (!conversation) return;
-  if(conversation.locked&&!(await window.OpenGymPrivacy.unlock('chat:'+identity)))return;
   deletingChat = identity;
   $('#delete-chat-description').textContent = `„${conversation.title === 'New conversation' ? 'Neues Gespräch' : conversation.title}“, der Verlauf und alle in diesem Gespräch erzeugten Bilder werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`;
   deleteDialog.showModal();
@@ -178,9 +177,9 @@ document.addEventListener('opengym:privacy-change',()=>{S.chatRevision='';conver
 document.addEventListener('opengym:privacy-lock',event=>{
   if(event.detail.scope.startsWith('chat:')){
     const identity=event.detail.scope.slice(5),item=S.state?.chat.conversations.find(row=>row.id===identity);
-    if(item){item.locked=true;item.title='Geschützter Chat';item.preview='Mit PIN entsperren';}
+    if(item){item.locked=true;item.title=item.public_name||'Geschützter Chat';item.preview='Mit PIN entsperren';}
     const row=document.querySelector(`[data-conversation="${identity}"]`);
-    if(row){row.querySelector('strong').textContent='Geschützter Chat';row.querySelector('.conversation-copy>span').textContent='Mit PIN entsperren';}
+    if(row){row.querySelector('strong').textContent=item?.public_name||'Geschützter Chat';row.querySelector('.conversation-copy>span').textContent='Mit PIN entsperren';}
   }
   if(event.detail.scope==='chat:'+S.state?.chat.current){
     chatRequestsDirty=false;chatRequestsIdentity=null;chatRequestsSignature='';

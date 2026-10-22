@@ -3,6 +3,7 @@ class LocalVoiceRecorder {
   constructor(options = {}) {
     this.getMedia = options.getMedia || (() => navigator.mediaDevices.getUserMedia({audio:true,video:false}));
     this.Recorder = options.Recorder || globalThis.MediaRecorder;
+    this.preferMP4 = options.preferMP4 ?? (/iP(hone|ad|od)/.test(globalThis.navigator?.userAgent||'') || /Macintosh/.test(globalThis.navigator?.userAgent||'')&&globalThis.navigator?.maxTouchPoints>1);
     this.now = options.now || (() => performance.now());
     this.every = options.every || ((fn, ms) => setInterval(fn, ms));
     this.later = options.later || ((fn, ms) => setTimeout(fn, ms));
@@ -14,7 +15,7 @@ class LocalVoiceRecorder {
   }
   notify() { this.changed({phase:this.phase, seconds:this.seconds, file:this.file, error:this.error}); }
   release() {
-    this.clearEvery(this.timer); this.clearLater(this.limit);
+    this.clearEvery(this.timer); this.clearLater(this.limit);this.clearLater(this.finalizeTimer);this.finalizeTimer=null;
     this.timer = this.limit = null;
     this.stream?.getTracks().forEach(track => track.stop());
     this.stream = null;
@@ -29,7 +30,7 @@ class LocalVoiceRecorder {
   fail(error) {
     this.discard();
     const messages = {
-      NotAllowedError:'Mikrofonzugriff wurde nicht erlaubt. Du kannst ihn in den Website-Einstellungen freigeben.',
+      NotAllowedError:'Mikrofonzugriff wurde nicht erlaubt. Auf dem iPhone: die gleiche Adresse in Safari öffnen und in den Website-Einstellungen das Mikrofon erlauben. Danach zur Home-Screen-App zurückkehren.',
       NotFoundError:'Kein Mikrofon gefunden. Bitte ein Mikrofon anschließen oder eine Audiodatei auswählen.',
       NotReadableError:'Das Mikrofon ist gerade nicht verfügbar. Prüfe, ob eine andere Anwendung es verwendet.',
       SecurityError:'Für die Aufnahme bitte die HTTPS-Adresse von OpenGym oder localhost öffnen.'
@@ -45,9 +46,13 @@ class LocalVoiceRecorder {
       const stream = await this.getMedia();
       if (ticket !== this.ticket) { stream.getTracks().forEach(track => track.stop()); return; }
       this.stream = stream;
-      const types = ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus','audio/webm'];
-      const mime = types.find(type => this.Recorder.isTypeSupported?.(type));
-      const recorder = new this.Recorder(stream, mime ? {mimeType:mime} : undefined);
+      const types = this.preferMP4?['audio/mp4','audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus','audio/webm']:['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus','audio/webm'];
+      let recorder,mime;
+      const choices=types.filter(type=>this.Recorder.isTypeSupported?.(type));choices.push(undefined);
+      for(const candidate of choices){
+        try{recorder=new this.Recorder(stream,candidate?{mimeType:candidate}:undefined);mime=candidate;break;}
+        catch(error){if(!['NotSupportedError','TypeError'].includes(error.name)||candidate===undefined)throw error;}
+      }
       this.recorder = recorder;
       const chunks = [];
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
@@ -77,14 +82,18 @@ class LocalVoiceRecorder {
       this.limit = this.later(() => this.stop(), 29000);
     } catch (error) { if (ticket === this.ticket) this.fail(error); }
   }
+  visibility(hidden){if(hidden&&this.phase==='recording')this.stop();}
   stop() {
     if (this.phase === 'requesting') { this.discard(); return; }
     if (this.phase !== 'recording') return;
     this.stopped = this.now();
     this.phase = 'stopping'; this.notify();
     this.clearEvery(this.timer); this.clearLater(this.limit);
-    this.recorder.stop();
-    this.release();
+    try{
+      this.recorder.stop();
+      // Safari must flush its MP4 container before microphone tracks are stopped.
+      this.finalizeTimer=this.later(()=>{if(this.phase==='stopping')this.fail(new Error('Die Aufnahme konnte nicht abgeschlossen werden. Bitte erneut aufnehmen.'));},5000);
+    }catch(error){this.fail(error);}
   }
 }
 if (typeof module !== 'undefined') module.exports = {LocalVoiceRecorder};

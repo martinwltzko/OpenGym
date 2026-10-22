@@ -55,7 +55,6 @@
   }
   async function confirmDelete(identity){
     const chat=latest?.chats.find(c=>c.id===identity);if(!chat)return;
-    if(chat.locked&&!(await window.OpenGymPrivacy.unlock('roleplay:'+identity)))return;
     deleting=identity;
     deleteDialog.querySelector('p').textContent=t(`„${chat.title}“, der Verlauf, das Gedächtnis und alle in diesem Gespräch erzeugten Bilder werden dauerhaft vom Datenträger gelöscht, auch aus Spaces. Laufende Aufgaben dieses Gesprächs werden gestoppt.`,
       `“${chat.title}”, its history, memory and every image generated in this conversation will be permanently deleted from disk, including Spaces. This conversation's running tasks will stop.`);
@@ -82,13 +81,13 @@
   }
   function render(data){
     if(data.chat?.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+data.chat.id)){data.locked=true;data.chat=null;data.memory=null;}
-    for(const chat of data.chats)if(chat.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+chat.id)){chat.locked=true;chat.title=t('Geschützter Chat','Protected chat');chat.preview=t('Mit PIN entsperren','Unlock with PIN');chat.memory_state='locked';}
+    for(const chat of data.chats)if(chat.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+chat.id)){chat.locked=true;chat.title=chat.public_name||t('Geschützter Chat','Protected chat');chat.preview=t('Mit PIN entsperren','Unlock with PIN');chat.memory_state='locked';}
     latest=data;
     if(data.locked&&current){screen.close();closeCurrent();thread.querySelector('.messages').replaceChildren();thread.querySelector('textarea').value='';preferences.querySelector('form').reset();memoryDialog.querySelector('pre').textContent='';memoryDialog.querySelector('.rp-memory-summary').textContent='';}
     const signature=JSON.stringify(data.chats);
     if(signature!==listSignature){
       listSignature=signature;
-      q('.rp-list').innerHTML=data.chats.length?data.chats.map(chat=>`<div class="conversation-item"><button class="conversation-delete" data-rp-delete="${chat.id}" aria-label="${w('remove')}: ${b.escape(chat.title)}">${b.icon('trash')}</button><button class="conversation-row" data-rp-open="${chat.id}"><span class="avatar">${b.icon('chat')}</span><span class="conversation-copy"><strong translate="no">${b.escape(chat.title)}</strong><span translate="no">${b.escape(chat.preview)}</span></span><span class="rp-list-state">${stateName(chat.memory_state)}</span></button></div>`).join(''):`<div class="empty"><h3>${w('empty')}</h3></div>`;
+      q('.rp-list').innerHTML=data.chats.length?data.chats.map(chat=>`<div class="conversation-item"><button class="conversation-delete" data-rp-delete="${chat.id}" aria-label="${w('remove')}: ${b.escape(chat.title)}">${b.icon('trash')}</button><button class="conversation-row" data-rp-open="${chat.id}"><span class="avatar">${chat.cover_url?`<img src="${b.escape(chat.cover_url)}" alt="" loading="lazy">`:b.icon('chat')}</span><span class="conversation-copy"><strong translate="no">${b.escape(chat.title)}</strong><span translate="no">${b.escape(chat.preview)}</span></span><span class="rp-list-state">${stateName(chat.memory_state)}</span></button></div>`).join(''):`<div class="empty"><h3>${w('empty')}</h3></div>`;
     }
     if(!current||data.chat?.id!==current)return;
     const chat=data.chat,memory=data.memory;

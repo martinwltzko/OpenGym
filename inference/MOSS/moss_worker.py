@@ -40,6 +40,9 @@ for line in sys.stdin:
         vault=get_vault(ROOT.parents[1])
         scope=owner['scope'] if owner and vault.protected(owner['scope']) else None
         request_staging=staging/owner['token'] if owner else staging
+        if owner:
+            vault.register_cache(ROOT/'cache/live-previews'/request_id,owner['scope'])
+            vault.register_cache(request_staging,owner['scope'])
         runner.output_dir=request_staging
         def progress(value, desc="Working…", **_):
             global previewer
