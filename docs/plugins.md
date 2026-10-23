@@ -147,9 +147,10 @@ Eingabeschrift mindestens 16 px. OpenGyms Bottom-Navigation und sichere Bildschi
 ## MOSS Shuffle
 
 `plugins/moss-shuffle.zip` wird in **Einstellungen → Plugins** aktiviert und erscheint unter
-**Plugins → Bilder → MOSS Shuffle**. Eine Prompt-Liste kann zeilenweise angelegt oder gesammelt
-eingefügt werden. Beim Einfügen kann eine Zeile mit `| 16:9` enden. Jeder Prompt hat ein optionales
-festes Format. Dieses hat Vorrang vor dem zentralen Standardformat. Sind beide auf automatisch bzw.
+**Plugins → Bilder → MOSS Shuffle**. Jeder Prompt erhält eine eigene Karte mit Text und optionalem
+festem Format. **Eintrag hinzufügen** ergänzt darunter eine weitere gleichwertige Karte;
+es gibt weder ein übergeordnetes Hauptmotiv noch eine separate Sammelliste.
+Das Format einer Karte hat Vorrang vor dem zentralen Standardformat. Sind beide auf automatisch bzw.
 zufällig gestellt, wird vor jedem Bild eines der sieben üblichen Formate neu ausgewählt.
 Prompts werden gleichverteilt **mit Wiederholung** gezogen, Seeds werden pro Bild neu ausgewürfelt.
 Qualität (512, 768 oder 1.024 px äquivalente Bildfläche), Schritte (1–100) und Gesamtanzahl gelten

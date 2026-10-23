@@ -4,7 +4,7 @@
 #panel-plugin-moss-shuffle .ms-prompts{display:grid;gap:14px}
 #panel-plugin-moss-shuffle .ms-prompt{padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--field-fill)}
 #panel-plugin-moss-shuffle .ms-prompt-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
-#panel-plugin-moss-shuffle .ms-prompt-top>strong{color:var(--muted);font-size:13px;width:22px}
+#panel-plugin-moss-shuffle .ms-prompt-top>strong{color:var(--muted);font-size:13px;white-space:nowrap;flex-shrink:0}
 #panel-plugin-moss-shuffle .ms-prompt-top label{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:12px;color:var(--muted)}
 #panel-plugin-moss-shuffle .ms-prompt-top select{width:155px;min-width:0;padding:9px 12px;font-size:13px}
 #panel-plugin-moss-shuffle textarea{width:100%;resize:vertical;min-height:90px;font-size:16px;margin:0}
@@ -13,8 +13,8 @@
 #panel-plugin-moss-shuffle .ms-range{display:flex;align-items:center;gap:14px;height:52px}
 #panel-plugin-moss-shuffle .ms-range input{padding:0;min-width:0;flex:1;accent-color:var(--accent)}
 #panel-plugin-moss-shuffle .ms-range output{font-variant-numeric:tabular-nums;min-width:32px;text-align:right}
-#panel-plugin-moss-shuffle .ms-bulk{margin:0;padding:0;border:0}
-#panel-plugin-moss-shuffle .ms-bulk label{margin:14px 0}
+#panel-plugin-moss-shuffle .ms-add-entry{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px}
+#panel-plugin-moss-shuffle .ms-add-entry>span:first-child{font-size:20px;font-weight:400}
 #panel-plugin-moss-shuffle .form-hint{margin:0;line-height:1.55}
 #panel-plugin-moss-shuffle .ms-history-heading{margin:30px 0 16px}
 #panel-plugin-moss-shuffle .ms-history{display:grid;gap:16px}
@@ -36,3 +36,4 @@
 #panel-plugin-moss-shuffle .ms-image{border:0;padding:0;background:transparent;color:var(--muted);min-width:0;box-shadow:none;display:grid;gap:7px;font-size:11px}
 #panel-plugin-moss-shuffle .ms-image img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px}
 @media(max-width:640px){#panel-plugin-moss-shuffle .ms-form{padding:20px 16px}#panel-plugin-moss-shuffle .ms-heading .secondary{font-size:12px;padding:11px}#panel-plugin-moss-shuffle .ms-prompt{padding:12px}#panel-plugin-moss-shuffle .ms-prompt-top{gap:6px}#panel-plugin-moss-shuffle .ms-prompt-top label{font-size:0;gap:0}#panel-plugin-moss-shuffle .ms-prompt-top select{width:145px;font-size:16px}#panel-plugin-moss-shuffle .ms-batch{padding:18px 16px}#panel-plugin-moss-shuffle .ms-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){#panel-plugin-moss-shuffle .ms-prompt-top{flex-wrap:wrap}#panel-plugin-moss-shuffle .ms-prompt-top>strong{flex:1}#panel-plugin-moss-shuffle .ms-prompt-top label{order:3;width:100%;margin:2px 0 0;justify-content:space-between;font-size:12px}}

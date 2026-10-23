@@ -3,8 +3,7 @@
   let panel,b,visible=false,polling=false,submitting=false,rows=[],batches=[],historyPage=1,historyPages=1,selected=null,resultPage=1,resultPages=1,results=[],last='',resultSignature='',live=null;
   const ratios=['1:1','3:2','2:3','16:9','9:16','4:3','3:4'];
   const $=s=>panel.querySelector(s), t=(de,en)=>document.documentElement.lang==='en'?en:de;
-  const copy={prompts:['Prompts','Prompts'],add:['Prompt hinzufügen','Add prompt'],bulk:['Mehrere einfügen','Paste multiple'],
-    bulkHint:['Ein Prompt pro Zeile. Optional am Ende: | 16:9','One prompt per line. Optional suffix: | 16:9'],apply:['Übernehmen','Add prompts'],
+  const copy={prompts:['Prompts','Prompts'],add:['Eintrag hinzufügen','Add entry'],
     series:['Serie','Batch'],model:['Modell','Model'],name:['Ordnername in Spaces','Folder name in Spaces'],count:['Gesamtanzahl','Total images'],
     quality:['Qualität','Quality'],steps:['Schritte','Steps'],ratio:['Standardformat','Default aspect ratio'],random:['Zufällig','Random'],
     note:['Prompts werden gleichverteilt mit Wiederholungen ausgewählt. Pro Bild wird ein neuer Seed verwendet.','Prompts are sampled uniformly with replacement. Each image gets a new seed.'],
@@ -13,9 +12,9 @@
     start:['Serie einreihen','Queue batch'],history:['Serien','Batches'],refresh:['Aktualisieren','Refresh'],previous:['Zurück','Previous'],next:['Weiter','Next'],
     outputs:['Ergebnisse','Results'],close:['Schließen','Close'],empty:['Noch keine Serien.','No batches yet.']};
   const c=key=>t(...copy[key]), label=key=>`<span data-ms-copy="${key}">${c(key)}</span>`;
-  const html=`<form class="composer card ms-form"><div class="ms-heading"><h2>${label('prompts')}</h2><button type="button" class="secondary" data-ms-add>${label('add')}</button></div>
+  const html=`<form class="composer card ms-form"><div class="ms-heading"><h2>${label('prompts')}</h2></div>
     <p class="form-hint">${label('formatHint')}</p><div class="ms-prompts"></div>
-    <details class="ms-bulk"><summary>${label('bulk')}</summary><label>${label('bulkHint')}<textarea rows="4" data-ms-bulk></textarea></label><button type="button" class="secondary" data-ms-import>${label('apply')}</button></details>
+    <button type="button" class="secondary ms-add-entry" data-ms-add><span aria-hidden="true">＋</span>${label('add')}</button>
     <div class="ms-section"><h2>${label('series')}</h2><label>${label('name')}<input name="name" maxlength="80" autocomplete="off"></label>
     <label>${label('model')}<select name="model" required></select></label><div class="field-row"><label>${label('count')}<input name="count" type="text" inputmode="numeric" pattern="[0-9]+" value="10" required autocomplete="off"><span class="form-hint">${label('countHint')}</span></label>
     <label>${label('quality')}<select name="size"><option value="512">512 px</option><option value="768">768 px</option><option value="1024" selected>1024 px</option></select></label></div>
@@ -30,7 +29,7 @@
   function draft(){const form=$('form');return {...Object.fromEntries(new FormData(form)),prompts:rows.map(row=>({...row}))}}
   function saveDraft(){try{localStorage.setItem('opengym.moss-shuffle.draft',JSON.stringify(draft()))}catch{}}
   function drawPrompts(){
-    $('.ms-prompts').innerHTML=rows.map((row,index)=>`<article class="ms-prompt"><div class="ms-prompt-top"><strong>${index+1}</strong><label>${t('Format','Aspect ratio')}<select data-ms-row-ratio="${index}" aria-label="${t('Format für Prompt','Aspect ratio for prompt')} ${index+1}"><option value="auto">${t('Automatisch','Automatic')}</option>${ratios.map(r=>`<option value="${r}" ${r===row.ratio?'selected':''}>${r}</option>`).join('')}</select></label><button class="icon-button" type="button" data-ms-remove="${index}" aria-label="${t('Prompt entfernen','Remove prompt')} ${index+1}" ${rows.length===1?'disabled':''}>${b.icon('trash')}</button></div><textarea data-ms-row-prompt="${index}" rows="3" maxlength="4000" required aria-label="Prompt ${index+1}" placeholder="${t('Beschreibe dein Motiv …','Describe your image …')}">${b.escape(row.prompt)}</textarea></article>`).join('');
+    $('.ms-prompts').innerHTML=rows.map((row,index)=>`<article class="ms-prompt"><div class="ms-prompt-top"><strong>Prompt ${index+1}</strong><label>${t('Format','Aspect ratio')}<select data-ms-row-ratio="${index}" aria-label="${t('Format für Prompt','Aspect ratio for prompt')} ${index+1}"><option value="auto">${t('Automatisch','Automatic')}</option>${ratios.map(r=>`<option value="${r}" ${r===row.ratio?'selected':''}>${r}</option>`).join('')}</select></label><button class="icon-button" type="button" data-ms-remove="${index}" aria-label="${t('Prompt entfernen','Remove prompt')} ${index+1}" ${rows.length===1?'disabled':''}>${b.icon('trash')}</button></div><textarea data-ms-row-prompt="${index}" rows="3" maxlength="4000" required aria-label="Prompt ${index+1}" placeholder="${t('Prompt für diesen Eintrag …','Prompt for this entry …')}">${b.escape(row.prompt)}</textarea></article>`).join('');
   }
   function applyDraft(value){
     const form=$('form');for(const name of ['name','count','size','steps','ratio','model'])if(value[name]!==undefined)form.elements[name].value=value[name];
@@ -85,7 +84,6 @@
       panel.onclick=event=>{
         if(event.target.closest('[data-ms-add]')){if(rows.length>=1000)return;rows.push({prompt:'',ratio:'auto'});drawPrompts();$('.ms-prompts').lastElementChild.querySelector('textarea').focus();saveDraft()}
         const remove=event.target.closest('[data-ms-remove]');if(remove&&rows.length>1){rows.splice(+remove.dataset.msRemove,1);drawPrompts();saveDraft()}
-        if(event.target.closest('[data-ms-import]'))b.action(()=>{const lines=$('[data-ms-bulk]').value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);if(rows.length+lines.length>1000)throw Error(t('Höchstens 1.000 Prompts.','At most 1,000 prompts.'));const imported=lines.map(line=>{const match=line.match(/\s*\|\s*(1:1|3:2|2:3|16:9|9:16|4:3|3:4)\s*$/);return {prompt:match?line.slice(0,match.index).trim():line,ratio:match?.[1]||'auto'}});rows=[...rows.filter(row=>row.prompt.trim()),...imported];if(!rows.length)rows=[{prompt:'',ratio:'auto'}];$('[data-ms-bulk]').value='';drawPrompts();saveDraft()});
         const stop=event.target.closest('[data-ms-stop]');if(stop)b.action(async()=>{await b.api('cancel',{id:stop.dataset.msStop});await refresh()});
         const resume=event.target.closest('[data-ms-resume]');if(resume)b.action(async()=>{await b.api('resume',{id:resume.dataset.msResume});await refresh()});
         const reuse=event.target.closest('[data-ms-reuse]');if(reuse){const batch=batches.find(batch=>batch.id===reuse.dataset.msReuse);if(batch?.config){applyDraft(batch.config);saveDraft();$('form').scrollIntoView({behavior:'smooth',block:'start'})}}
