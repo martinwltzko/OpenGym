@@ -1,0 +1,113 @@
+(() => {
+  'use strict';
+  let panel,b,visible=false,polling=false,submitting=false,rows=[],batches=[],historyPage=1,historyPages=1,selected=null,resultPage=1,resultPages=1,results=[],last='',resultSignature='',live=null;
+  const ratios=['1:1','3:2','2:3','16:9','9:16','4:3','3:4'];
+  const $=s=>panel.querySelector(s), t=(de,en)=>document.documentElement.lang==='en'?en:de;
+  const copy={prompts:['Prompts','Prompts'],add:['Prompt hinzufügen','Add prompt'],bulk:['Mehrere einfügen','Paste multiple'],
+    bulkHint:['Ein Prompt pro Zeile. Optional am Ende: | 16:9','One prompt per line. Optional suffix: | 16:9'],apply:['Übernehmen','Add prompts'],
+    series:['Serie','Batch'],model:['Modell','Model'],name:['Ordnername in Spaces','Folder name in Spaces'],count:['Gesamtanzahl','Total images'],
+    quality:['Qualität','Quality'],steps:['Schritte','Steps'],ratio:['Standardformat','Default aspect ratio'],random:['Zufällig','Random'],
+    note:['Prompts werden gleichverteilt mit Wiederholungen ausgewählt. Pro Bild wird ein neuer Seed verwendet.','Prompts are sampled uniformly with replacement. Each image gets a new seed.'],
+    formatHint:['Ein festes Format am Prompt hat Vorrang. „Automatisch“ nutzt das Standardformat oder würfelt es pro Bild aus.','A prompt’s fixed format takes priority. “Automatic” uses the default or draws a random format per image.'],
+    countHint:['Keine feste Bildgrenze. Ein Queue-Auftrag, nacheinander erzeugt.','No fixed image limit. One queue job, generated sequentially.'],
+    start:['Serie einreihen','Queue batch'],history:['Serien','Batches'],refresh:['Aktualisieren','Refresh'],previous:['Zurück','Previous'],next:['Weiter','Next'],
+    outputs:['Ergebnisse','Results'],close:['Schließen','Close'],empty:['Noch keine Serien.','No batches yet.']};
+  const c=key=>t(...copy[key]), label=key=>`<span data-ms-copy="${key}">${c(key)}</span>`;
+  const html=`<form class="composer card ms-form"><div class="ms-heading"><h2>${label('prompts')}</h2><button type="button" class="secondary" data-ms-add>${label('add')}</button></div>
+    <p class="form-hint">${label('formatHint')}</p><div class="ms-prompts"></div>
+    <details class="ms-bulk"><summary>${label('bulk')}</summary><label>${label('bulkHint')}<textarea rows="4" data-ms-bulk></textarea></label><button type="button" class="secondary" data-ms-import>${label('apply')}</button></details>
+    <div class="ms-section"><h2>${label('series')}</h2><label>${label('name')}<input name="name" maxlength="80" autocomplete="off"></label>
+    <label>${label('model')}<select name="model" required></select></label><div class="field-row"><label>${label('count')}<input name="count" type="text" inputmode="numeric" pattern="[0-9]+" value="10" required autocomplete="off"><span class="form-hint">${label('countHint')}</span></label>
+    <label>${label('quality')}<select name="size"><option value="512">512 px</option><option value="768">768 px</option><option value="1024" selected>1024 px</option></select></label></div>
+    <div class="field-row"><label>${label('steps')}<span class="ms-range"><input name="steps" type="range" min="1" max="100" value="50"><output>50</output></span></label><label>${label('ratio')}<select name="ratio"><option value="auto" data-ms-copy="random">${c('random')}</option>${ratios.map(r=>`<option>${r}</option>`).join('')}</select></label></div></div>
+    <p class="form-hint">${label('note')}</p><p class="form-hint ms-notice" role="status"></p><button class="primary wide" type="submit" data-ms-start disabled>${label('start')}</button></form>
+    <div class="ms-heading ms-history-heading"><h2>${label('history')}</h2><button type="button" class="text-button" data-ms-refresh>${label('refresh')}</button></div><div class="ms-history"></div>
+    <div class="ms-pager" data-ms-history-pages hidden><button class="text-button" type="button" data-ms-history-page="-1">${label('previous')}</button><span></span><button class="text-button" type="button" data-ms-history-page="1">${label('next')}</button></div>
+    <section class="ms-result-panel card" hidden><div class="ms-heading"><h2>${label('outputs')}</h2><button class="icon-button" data-ms-results-close type="button" aria-label="${c('close')}">×</button></div><div class="ms-results"></div><div class="ms-pager" data-ms-result-pages><button class="text-button" type="button" data-ms-result-page="-1">${label('previous')}</button><span></span><button class="text-button" type="button" data-ms-result-page="1">${label('next')}</button></div></section>`;
+
+  function format(value){try{return BigInt(value).toLocaleString(document.documentElement.lang==='en'?'en-US':'de-DE')}catch{return String(value)}}
+  function status(value){return ({queued:t('Wartet','Queued'),running:t('Wird erzeugt','Generating'),completed:t('Fertig','Done'),cancelled:t('Gestoppt','Stopped'),failed:t('Fehlgeschlagen','Failed'),interrupted:t('Unterbrochen','Interrupted')})[value]||value}
+  function draft(){const form=$('form');return {...Object.fromEntries(new FormData(form)),prompts:rows.map(row=>({...row}))}}
+  function saveDraft(){try{localStorage.setItem('opengym.moss-shuffle.draft',JSON.stringify(draft()))}catch{}}
+  function drawPrompts(){
+    $('.ms-prompts').innerHTML=rows.map((row,index)=>`<article class="ms-prompt"><div class="ms-prompt-top"><strong>${index+1}</strong><label>${t('Format','Aspect ratio')}<select data-ms-row-ratio="${index}" aria-label="${t('Format für Prompt','Aspect ratio for prompt')} ${index+1}"><option value="auto">${t('Automatisch','Automatic')}</option>${ratios.map(r=>`<option value="${r}" ${r===row.ratio?'selected':''}>${r}</option>`).join('')}</select></label><button class="icon-button" type="button" data-ms-remove="${index}" aria-label="${t('Prompt entfernen','Remove prompt')} ${index+1}" ${rows.length===1?'disabled':''}>${b.icon('trash')}</button></div><textarea data-ms-row-prompt="${index}" rows="3" maxlength="4000" required aria-label="Prompt ${index+1}" placeholder="${t('Beschreibe dein Motiv …','Describe your image …')}">${b.escape(row.prompt)}</textarea></article>`).join('');
+  }
+  function applyDraft(value){
+    const form=$('form');for(const name of ['name','count','size','steps','ratio','model'])if(value[name]!==undefined)form.elements[name].value=value[name];
+    rows=Array.isArray(value.prompts)&&value.prompts.length?value.prompts.map(row=>({prompt:String(row.prompt||''),ratio:ratios.includes(row.ratio)?row.ratio:'auto'})):[{prompt:'',ratio:'auto'}];
+    $('.ms-range output').value=form.elements.steps.value;drawPrompts();
+  }
+  async function options(){
+    const data=await b.api('options'),select=$('[name="model"]');let previous=select.value;
+    if(!previous)try{previous=JSON.parse(localStorage.getItem('opengym.moss-shuffle.draft')||'{}').model}catch{}
+    select.innerHTML=data.models.map(model=>`<option value="${b.escape(model.id)}">${b.escape(model.label)}</option>`).join('');
+    if([...select.options].some(option=>option.value===previous))select.value=previous;
+    $('[data-ms-start]').disabled=submitting||!select.value;
+    $('.ms-notice').textContent=select.value?'':t('Bitte zuerst ein lokales MOSS-Modell installieren.','Install a local MOSS model first.');
+  }
+  function render(){
+    $('.ms-history').innerHTML=batches.length?batches.map(batch=>{
+      if(batch.locked)return `<article class="card ms-batch"><strong>${t('Geschützte Serie','Protected batch')}</strong><button class="secondary" type="button" data-ms-unlock="${batch.id}">${t('Mit PIN entsperren','Unlock with PIN')}</button></article>`;
+      const active=['queued','running'].includes(batch.status),current=live?.id===batch.job_id?live:null;
+      return `<article class="card ms-batch"><div class="ms-heading"><div class="ms-batch-title"><strong translate="no">${b.escape(batch.name)}</strong><span>${format(batch.completed)} / ${format(batch.count)} ${t('Bilder','images')} · ${status(batch.status)}</span></div><div class="ms-actions">${active?`<button class="secondary" type="button" data-ms-stop="${batch.id}">${t('Stoppen','Stop')}</button>`:BigInt(batch.completed)<BigInt(batch.count)?`<button class="secondary" type="button" data-ms-resume="${batch.id}">${t('Fortsetzen','Resume')}</button>`:''}</div></div>
+      ${current?`<progress max="1" value="${current.progress}"></progress><p class="form-hint">${b.escape(current.description)}</p>${current.preview?`<img class="ms-live" src="${b.escape(current.preview.url)}" alt="${t('Live-Vorschau','Live preview')}"><span class="form-hint">${t('Schritt','Step')} ${current.preview.step}/${current.preview.total}</span>`:''}`:''}
+      ${batch.error?`<p class="ms-error">${b.escape(batch.error)}</p>`:''}<div class="ms-batch-footer">${BigInt(batch.completed)>0n?`<button class="text-button" type="button" data-ms-results="${batch.id}">${t('Bilder ansehen','View images')}</button>${!active?`<a class="text-button" href="${b.download(batch.id)}" download>ZIP ${b.icon('download')}</a>`:''}`:''}<button class="text-button" type="button" data-ms-reuse="${batch.id}">${t('Einstellungen übernehmen','Reuse settings')}</button></div></article>`;
+    }).join(''):`<div class="empty"><p>${c('empty')}</p></div>`;
+    const pager=$('[data-ms-history-pages]');pager.hidden=historyPages<=1;pager.querySelector(':scope > span').textContent=`${historyPage} / ${historyPages}`;pager.querySelector('[data-ms-history-page="-1"]').disabled=historyPage<=1;pager.querySelector('[data-ms-history-page="1"]').disabled=historyPage>=historyPages;
+  }
+  async function refresh(){
+    if(polling)return;polling=true;
+    try{
+      const data=await b.api('history',{page:historyPage});historyPage=data.page;historyPages=data.pages;live=data.live;
+      batches=data.items.map(batch=>(batch.private_scopes||[]).some(scope=>!window.OpenGymPrivacy?.hasKey(scope))?{...batch,locked:true,config:null,name:''}:batch);
+      const signature=JSON.stringify({batches,live,page:historyPage,pages:historyPages});if(signature!==last){last=signature;render()}
+      if(selected)await loadResults(false);
+    }finally{polling=false}
+  }
+  async function loadResults(reveal=true){
+    const identity=selected,data=await b.api('results',{id:identity,page:resultPage});
+    if(!visible||selected!==identity)return;
+    const scopes=[...(batches.find(batch=>batch.id===identity)?.private_scopes||[]),...data.items.map(item=>new URL(item.url,location.href).searchParams.get('private')).filter(Boolean)];
+    if(scopes.some(scope=>!window.OpenGymPrivacy?.hasKey(scope))){clearPrivate();return}
+    resultPage=data.page;resultPages=data.pages;results=data.items;
+    const signature=JSON.stringify({identity,data});if(signature===resultSignature)return;resultSignature=signature;
+    $('.ms-result-panel').hidden=false;
+    $('.ms-results').innerHTML=results.map((item,index)=>`<button type="button" class="ms-image" data-ms-view="${index}" aria-label="${t('Bild öffnen','Open image')} ${format(BigInt(item.index)+1n)}"><img src="${b.escape(item.url)}" alt="" loading="lazy"><span>${format(BigInt(item.index)+1n)} · ${item.ratio}</span></button>`).join('');
+    const pager=$('[data-ms-result-pages]');pager.querySelector(':scope > span').textContent=`${resultPage} / ${resultPages}`;pager.querySelector('[data-ms-result-page="-1"]').disabled=resultPage<=1;pager.querySelector('[data-ms-result-page="1"]').disabled=resultPage>=resultPages;
+    if(reveal)$('.ms-result-panel').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  function clearPrivate(){batches=[];results=[];selected=null;last='';resultSignature='';$('.ms-history').replaceChildren();$('.ms-results').replaceChildren();$('.ms-result-panel').hidden=true}
+  window.OpenGymPlugins.register('moss-shuffle',{title:'MOSS Shuffle',html,
+    mount(root,bridge){
+      panel=root;b=bridge;let saved={};try{saved=JSON.parse(localStorage.getItem('opengym.moss-shuffle.draft')||'{}')}catch{}
+      applyDraft(saved);
+      $('form').oninput=event=>{const row=event.target.dataset.msRowPrompt,ratio=event.target.dataset.msRowRatio;if(row!==undefined)rows[+row].prompt=event.target.value;if(ratio!==undefined)rows[+ratio].ratio=event.target.value;$('.ms-range output').value=$('[name="steps"]').value;saveDraft()};
+      panel.onclick=event=>{
+        if(event.target.closest('[data-ms-add]')){if(rows.length>=1000)return;rows.push({prompt:'',ratio:'auto'});drawPrompts();$('.ms-prompts').lastElementChild.querySelector('textarea').focus();saveDraft()}
+        const remove=event.target.closest('[data-ms-remove]');if(remove&&rows.length>1){rows.splice(+remove.dataset.msRemove,1);drawPrompts();saveDraft()}
+        if(event.target.closest('[data-ms-import]'))b.action(()=>{const lines=$('[data-ms-bulk]').value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);if(rows.length+lines.length>1000)throw Error(t('Höchstens 1.000 Prompts.','At most 1,000 prompts.'));const imported=lines.map(line=>{const match=line.match(/\s*\|\s*(1:1|3:2|2:3|16:9|9:16|4:3|3:4)\s*$/);return {prompt:match?line.slice(0,match.index).trim():line,ratio:match?.[1]||'auto'}});rows=[...rows.filter(row=>row.prompt.trim()),...imported];if(!rows.length)rows=[{prompt:'',ratio:'auto'}];$('[data-ms-bulk]').value='';drawPrompts();saveDraft()});
+        const stop=event.target.closest('[data-ms-stop]');if(stop)b.action(async()=>{await b.api('cancel',{id:stop.dataset.msStop});await refresh()});
+        const resume=event.target.closest('[data-ms-resume]');if(resume)b.action(async()=>{await b.api('resume',{id:resume.dataset.msResume});await refresh()});
+        const reuse=event.target.closest('[data-ms-reuse]');if(reuse){const batch=batches.find(batch=>batch.id===reuse.dataset.msReuse);if(batch?.config){applyDraft(batch.config);saveDraft();$('form').scrollIntoView({behavior:'smooth',block:'start'})}}
+        const view=event.target.closest('[data-ms-results]');if(view)b.action(async()=>{selected=view.dataset.msResults;resultSignature='';resultPage=1;await loadResults()});
+        const image=event.target.closest('[data-ms-view]');if(image){const item=results[+image.dataset.msView];if(item)b.viewImage({url:item.url,meta_url:item.url.replace('.png','.meta'),prompt:item.prompt,model:'MOSS',seed:item.seed})}
+        if(event.target.closest('[data-ms-results-close]')){selected=null;$('.ms-result-panel').hidden=true}
+        const hp=event.target.closest('[data-ms-history-page]');if(hp)b.action(async()=>{historyPage+=+hp.dataset.msHistoryPage;await refresh()});
+        const rp=event.target.closest('[data-ms-result-page]');if(rp)b.action(async()=>{resultPage+=+rp.dataset.msResultPage;await loadResults(false)});
+        const unlock=event.target.closest('[data-ms-unlock]');if(unlock)b.action(async()=>{const batch=batches.find(batch=>batch.id===unlock.dataset.msUnlock);for(const scope of batch.private_scopes)if(!(await window.OpenGymPrivacy.unlock(scope)))return;last='';await refresh()});
+      };
+      $('form').onsubmit=event=>{event.preventDefault();if(submitting)return;b.action(async()=>{
+        const data=draft();if(!/^[0-9]+$/.test(data.count)||BigInt(data.count)<1n)throw Error(t('Bitte eine positive Bildanzahl eingeben.','Enter a positive image count.'));
+        submitting=true;$('[data-ms-start]').disabled=true;
+        try{await b.api('generate',data);historyPage=1;await refresh();b.toast(t('Serie eingereiht.','Batch queued.'))}finally{submitting=false;$('[data-ms-start]').disabled=!$('[name="model"]').value}
+      })};
+      $('[data-ms-refresh]').onclick=()=>b.action(refresh);
+      document.addEventListener('opengym:language',()=>{panel.querySelectorAll('[data-ms-copy]').forEach(node=>node.textContent=c(node.dataset.msCopy));drawPrompts();last='';resultSignature='';render();if(visible)b.action(options)});
+      document.addEventListener('opengym:privacy-lock',clearPrivate);
+      document.addEventListener('opengym:privacy-change',()=>{last='';if(visible)b.action(refresh)});
+      setInterval(()=>{if(visible&&!document.hidden)b.action(refresh)},3000);
+    },
+    onOpen(){visible=true;b.action(async()=>{await options();await refresh()})},
+    onClose(){visible=false}
+  });
+})();

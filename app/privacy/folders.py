@@ -72,18 +72,23 @@ class FolderPrivacy:
                         if other and other!='space:'+identity:raise ValueError('Eine Chat-Kopie ist bereits separat geschützt.')
                         paths.add(candidate)
                 batch=record.get('plugin_batch',{})
-                if batch.get('plugin')=='image-batch':
+                if batch.get('plugin') in ('image-batch','moss-shuffle'):
                     import re
-                    token=batch.get('batch'); index=batch.get('index')
-                    if isinstance(token,str) and re.fullmatch('[a-f0-9]{32}',token) and type(index) is int and 0<=index<20:
-                        folder=self.vault.root/'outputs/plugins/image-batch'
+                    token=batch.get('batch'); index=batch.get('index');plugin_id=batch['plugin']
+                    if isinstance(token,str) and re.fullmatch('[a-f0-9]{32}',token) and type(index) is int and index>=0 and (plugin_id=='moss-shuffle' or index<20):
+                        folder=self.vault.root/'outputs/plugins'/plugin_id
                         export=folder/f'{token}_{index+1:02d}.png'
                         paths.update((export,export.with_suffix('.meta')));archives.add(folder/(token+'.zip'))
-                        plugin=self.studio.plugins.loaded.get('image-batch')
+                        if plugin_id=='moss-shuffle':
+                            paths.update((export.with_suffix('.png.tmp'),export.with_suffix('.meta.tmp'),path.with_suffix('.meta.tmp')))
+                            archives.add(folder/(token+'.zip.tmp'))
+                        plugin=self.studio.plugins.loaded.get(plugin_id)
                         if plugin:
                             with plugin['service'].lock:
-                                stored=plugin['service'].batches.get(token,{})
-                                jobs.update(item.get('job_id') for item in stored.get('items',[]))
+                                if plugin_id=='moss-shuffle':jobs.update(plugin['service'].privacy_jobs(token))
+                                else:
+                                    stored=plugin['service'].batches.get(token,{})
+                                    jobs.update(item.get('job_id') for item in stored.get('items',[]))
                 for parameter in (record,record.get('parameters',{})):
                     if parameter.get('job_id'):jobs.add(parameter['job_id'])
                     import re

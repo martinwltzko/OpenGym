@@ -1,0 +1,38 @@
+#panel-plugin-moss-shuffle .ms-form{display:flex;flex-direction:column;gap:18px}
+#panel-plugin-moss-shuffle .ms-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+#panel-plugin-moss-shuffle h2{font-size:18px;margin:0}
+#panel-plugin-moss-shuffle .ms-prompts{display:grid;gap:14px}
+#panel-plugin-moss-shuffle .ms-prompt{padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--field-fill)}
+#panel-plugin-moss-shuffle .ms-prompt-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+#panel-plugin-moss-shuffle .ms-prompt-top>strong{color:var(--muted);font-size:13px;width:22px}
+#panel-plugin-moss-shuffle .ms-prompt-top label{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:12px;color:var(--muted)}
+#panel-plugin-moss-shuffle .ms-prompt-top select{width:155px;min-width:0;padding:9px 12px;font-size:13px}
+#panel-plugin-moss-shuffle textarea{width:100%;resize:vertical;min-height:90px;font-size:16px;margin:0}
+#panel-plugin-moss-shuffle .ms-section{display:grid;gap:20px;border-top:1px solid var(--line);padding-top:24px}
+#panel-plugin-moss-shuffle .ms-section .field-row{margin:0;align-items:start}
+#panel-plugin-moss-shuffle .ms-range{display:flex;align-items:center;gap:14px;height:52px}
+#panel-plugin-moss-shuffle .ms-range input{padding:0;min-width:0;flex:1;accent-color:var(--accent)}
+#panel-plugin-moss-shuffle .ms-range output{font-variant-numeric:tabular-nums;min-width:32px;text-align:right}
+#panel-plugin-moss-shuffle .ms-bulk{margin:0;padding:0;border:0}
+#panel-plugin-moss-shuffle .ms-bulk label{margin:14px 0}
+#panel-plugin-moss-shuffle .form-hint{margin:0;line-height:1.55}
+#panel-plugin-moss-shuffle .ms-history-heading{margin:30px 0 16px}
+#panel-plugin-moss-shuffle .ms-history{display:grid;gap:16px}
+#panel-plugin-moss-shuffle .ms-batch{padding:22px;display:grid;gap:14px;min-width:0}
+#panel-plugin-moss-shuffle .ms-batch-title{display:grid;gap:7px;min-width:0}
+#panel-plugin-moss-shuffle .ms-batch-title strong{overflow-wrap:anywhere}
+#panel-plugin-moss-shuffle .ms-batch-title>span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#panel-plugin-moss-shuffle .ms-actions{display:flex;flex-shrink:0}
+#panel-plugin-moss-shuffle .ms-batch-footer{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+#panel-plugin-moss-shuffle .ms-batch-footer a{display:flex;align-items:center;gap:6px;text-decoration:none}
+#panel-plugin-moss-shuffle .ms-batch-footer svg{width:16px;height:16px}
+#panel-plugin-moss-shuffle .ms-live{display:block;max-width:100%;max-height:260px;border-radius:14px;object-fit:contain;justify-self:center}
+#panel-plugin-moss-shuffle progress{width:100%;height:5px;accent-color:var(--accent)}
+#panel-plugin-moss-shuffle .ms-error{color:var(--danger,#db7884);font-size:13px;overflow-wrap:anywhere;margin:0}
+#panel-plugin-moss-shuffle .ms-pager{display:flex;justify-content:center;align-items:center;gap:16px;margin:20px 0}
+#panel-plugin-moss-shuffle .ms-pager span{color:var(--muted);font-size:12px}
+#panel-plugin-moss-shuffle .ms-result-panel{padding:22px;margin-top:20px;scroll-margin-top:25px}
+#panel-plugin-moss-shuffle .ms-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+#panel-plugin-moss-shuffle .ms-image{border:0;padding:0;background:transparent;color:var(--muted);min-width:0;box-shadow:none;display:grid;gap:7px;font-size:11px}
+#panel-plugin-moss-shuffle .ms-image img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px}
+@media(max-width:640px){#panel-plugin-moss-shuffle .ms-form{padding:20px 16px}#panel-plugin-moss-shuffle .ms-heading .secondary{font-size:12px;padding:11px}#panel-plugin-moss-shuffle .ms-prompt{padding:12px}#panel-plugin-moss-shuffle .ms-prompt-top{gap:6px}#panel-plugin-moss-shuffle .ms-prompt-top label{font-size:0;gap:0}#panel-plugin-moss-shuffle .ms-prompt-top select{width:145px;font-size:16px}#panel-plugin-moss-shuffle .ms-batch{padding:18px 16px}#panel-plugin-moss-shuffle .ms-results{grid-template-columns:repeat(2,minmax(0,1fr))}}

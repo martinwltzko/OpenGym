@@ -144,6 +144,34 @@ Eingabeschrift mindestens 16 px. OpenGyms Bottom-Navigation und sichere Bildschi
 
 ## Mitgelieferte Plugins
 
+## MOSS Shuffle
+
+`plugins/moss-shuffle.zip` wird in **Einstellungen → Plugins** aktiviert und erscheint unter
+**Plugins → Bilder → MOSS Shuffle**. Eine Prompt-Liste kann zeilenweise angelegt oder gesammelt
+eingefügt werden. Beim Einfügen kann eine Zeile mit `| 16:9` enden. Jeder Prompt hat ein optionales
+festes Format. Dieses hat Vorrang vor dem zentralen Standardformat. Sind beide auf automatisch bzw.
+zufällig gestellt, wird vor jedem Bild eines der sieben üblichen Formate neu ausgewählt.
+Prompts werden gleichverteilt **mit Wiederholung** gezogen, Seeds werden pro Bild neu ausgewürfelt.
+Qualität (512, 768 oder 1.024 px äquivalente Bildfläche), Schritte (1–100) und Gesamtanzahl gelten
+für den ganzen Lauf; MOSS lädt beim Einreihen keine Gewichte.
+
+Die Bildanzahl hat keine feste Anwendungsgrenze. Jeder Lauf belegt **einen** Queue-Platz und erzeugt
+die Bilder nacheinander. Es werden weder zukünftige Einzeljobs noch eine vollständige Ergebnisliste
+im RAM angelegt. Auswahl, Seed und Fortschritt werden bildweise in
+`data/plugin-data/moss-shuffle/batches.sqlite3` gespeichert; Ergebnisse sind seitenweise abrufbar.
+Stoppen erhält fertige Bilder. Fortsetzen nach Stopp, Fehler oder Neustart erzeugt erfolgreiche Bilder
+nicht erneut und verwendet für ein unterbrochenes Bild dieselbe bereits gezogene Konfiguration.
+Nach einem Neustart startet keine Serie automatisch.
+
+Jeder Lauf erhält einen benannten Spaces-Ordner. Modelloriginale bleiben flach unter `outputs/MOSS/`,
+PNG-Exportkopien mit je einer `.meta` flach unter `outputs/plugins/moss-shuffle/`.
+Manuelles Umbenennen, Verschieben und Auflösen des Spaces-Ordners bleibt wie bei Image Batch erhalten.
+Die Live-Vorschau und der Abbruch nutzen OpenGyms gemeinsame Warteschlange. Der ZIP-Export erfolgt
+im Leerlauf; bei PIN-geschützten Ordnern umfasst die Verschlüsselung auch die Plugin-Kopien und
+geschützte ZIPs werden ausschließlich im RAM erzeugt.
+Vor dem Fortsetzen einer bereits PIN-geschützten Serie muss ihr Ordnerschutz entfernt werden;
+es werden keine unverschlüsselten neuen Bilder zu einem geschützten Ordner hinzugefügt.
+
 ## Image Batch
 
 `plugins/image-batch.zip` wird unter **Einstellungen → Plugins** aktiviert. Unter
