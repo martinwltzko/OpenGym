@@ -115,6 +115,7 @@ dist/
 !/plugins/tts-dialogue.zip
 !/plugins/roleplay.zip
 !/plugins/image-batch.zip
+!/plugins/moss-shuffle.zip
 
 # Optional upstream demonstration photographs.
 /app/models/moss_source/assets/images/
