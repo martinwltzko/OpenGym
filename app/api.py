@@ -452,12 +452,12 @@ def router(studio):
                             headers={"X-Content-Type-Options": "nosniff"})
 
     @api.get("/preview")
-    def preview():
-        scope=vault.job_scope(studio.jobs.snapshot().get('id'))
-        if scope:invoke(lambda:vault.require(scope))
-        current = studio.jobs.snapshot().get("preview")
+    def preview(v: str | None = None):
+        current = studio.jobs.preview_frame(v)
         if not current:
             raise HTTPException(404, "No active preview")
+        scope=vault.job_scope(current.get('job_id'))
+        if scope:invoke(lambda:vault.require(scope))
         path = Path(current["image_path"]).resolve()
         allowed = [ROOT / "cache" / "live-previews", ROOT.parents[1] / "inference/Qwen-Image" / "cache" / "live-previews"]
         if not any(path.is_relative_to(folder.resolve()) for folder in allowed) or not path.is_file():

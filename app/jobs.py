@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 import uuid
+from collections import OrderedDict
 from pathlib import Path
 
 
@@ -58,6 +59,7 @@ class StudioJobs:
         self.waiting = []
         self.queued_cancellations = {}
         self.energy = None
+        self.preview_frames = OrderedDict()
         self.state = {"id": None, "active": False, "phase": "idle", "model": None,
                       "description": "Ready when you are.", "progress": 0, "started_at": None,
                       "finished_at": None, "seed": None, "prompt": "", "results": {}, "preview": None,
@@ -274,8 +276,20 @@ class StudioJobs:
     def _preview(self, job_id, path, step, total):
         with self.lock:
             if self.state["id"] == job_id and self.state["phase"] == "running":
-                self.state["preview"] = {"revision": f"{job_id}:{step}", "image_path": str(path),
-                                         "step": int(step), "total": int(total)}
+                frame={"revision": f"{job_id}:{uuid.uuid4().hex}:{step}", "image_path": str(path),
+                       "step": int(step), "total": int(total)}
+                self.state['preview']=frame
+                self.preview_frames[frame['revision']]=dict(frame,job_id=job_id)
+                while len(self.preview_frames)>64:self.preview_frames.popitem(last=False)
+
+    def preview_frame(self, revision=None):
+        """Resolve the exact advertised frame, never a newer image with the same step."""
+        with self.lock:
+            if revision in self.preview_frames:return copy.deepcopy(self.preview_frames[revision])
+            current=self.state.get('preview')
+            if current and (revision is None or current['revision']==revision):
+                return dict(current,job_id=self.state['id'])
+            return None
 
 
 def status_text(state):

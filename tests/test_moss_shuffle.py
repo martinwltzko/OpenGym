@@ -25,6 +25,8 @@ class MossShuffle(unittest.TestCase):
         class Engine:
             hook=None
             released=0
+            nested=False
+            corrupt=False
             def installed(self):return True
             def unload(self):self.released+=1
             def validate(self,request):
@@ -32,10 +34,12 @@ class MossShuffle(unittest.TestCase):
                 test.assertEqual(request['width']%16,0);test.assertEqual(request['height']%16,0)
             def generate(self,request,progress,preview=None):
                 if self.hook:self.hook()
-                progress((1,request['steps']),desc='Sampling')
+                for step in range(request['steps']):progress((step+1,request['steps']),desc='Sampling')
                 calls.append(dict(request));folder=root/'outputs/MOSS';folder.mkdir(parents=True,exist_ok=True)
                 target=folder/f'test-{len(calls)}.png';Image.new('RGB',(2,2),'green').save(target)
-                target.with_suffix('.meta').write_text(json.dumps({'parameters':request}),encoding='utf-8')
+                parameters=dict(request,prompt='Wrong prompt') if self.corrupt else dict(request)
+                if self.nested:parameters={'schema_version':1,'parameters':parameters}
+                target.with_suffix('.meta').write_text(json.dumps({'parameters':parameters}),encoding='utf-8')
                 return [str(target)],str(target.with_suffix('.meta')),'Saved'
         engine=Engine()
         provider={'id':'moss-sft','label':'MOSS SFT','adapter':'app.models.adapters:moss','installed':True,'capabilities':['text_to_image']}
@@ -76,6 +80,107 @@ class MossShuffle(unittest.TestCase):
             self.assertEqual(len(list(service.context.outputs.glob('*.png'))),3)
             self.assertEqual(service.results({'id':result['id']})['total'],3)
             self.assertGreaterEqual(engine.released,1)
+
+    def test_nested_worker_metadata_matches_the_persisted_draw_and_is_not_resampled_per_step(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);service,jobs,engine,calls,_=self.fixture(root);engine.nested=True
+            data=self.request('2');data['ratio']='1:1'
+            with patch('secrets.choice',side_effect=lambda values:values[-1]) as choice:
+                result=service.generate(data);self.wait(jobs)
+            self.assertEqual(choice.call_count,2)  # Two whole images, not 24 sampling steps.
+            for index,request in enumerate(calls):
+                item=service.image(result['id'],index)
+                for metadata_path in (root/'outputs'/item['asset'],service.context.outputs/item['output']):
+                    metadata=json.loads(metadata_path.with_suffix('.meta').read_text(encoding='utf-8'))
+                    self.assertEqual(metadata['shuffle']['prompt'],request['prompt'])
+                    self.assertEqual(metadata['shuffle']['seed'],request['seed'])
+                    self.assertEqual(metadata['shuffle']['ratio'],item['ratio'])
+                    self.assertEqual(metadata['parameters']['parameters']['prompt'],item['prompt'])
+                    self.assertEqual(item['seed'],request['seed'])
+
+    def test_wrong_worker_configuration_fails_without_mislabeling_or_grouping_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service,jobs,engine,_,_=self.fixture(Path(temporary));engine.corrupt=True
+            result=service.generate(self.request('1'));self.wait(jobs)
+            batch=service.batch(result['id'])
+            self.assertEqual(batch['status'],'failed');self.assertEqual(batch['completed'],'0')
+            self.assertIn('Bildkonfiguration',batch['error'])
+            self.assertFalse(service.groups.snapshot());self.assertFalse(list(service.context.outputs.glob('*.png')))
+
+    def test_history_removal_retains_images_metadata_and_spaces_and_rejects_active_batches(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);service,jobs,_,_,_=self.fixture(root)
+            result=service.generate(self.request('1'));self.wait(jobs)
+            item=service.image(result['id'],0);archive=service.download(result['id'])
+            groups=service.groups.snapshot()
+            retained=[root/'outputs'/item['asset'],service.context.outputs/item['output']]
+            retained += [path.with_suffix('.meta') for path in retained]
+            original={path:path.read_bytes() for path in retained}
+            self.assertEqual(service.call('forget',{'id':result['id']}),{'removed':1})
+            self.assertFalse(archive.exists());self.assertEqual(service.groups.snapshot(),groups)
+            self.assertEqual({path:path.read_bytes() for path in retained},original)
+            self.assertEqual(service.privacy_jobs(result['id']),[])
+            gate=threading.Event();jobs.start('unrelated','keep',0,lambda job:gate.wait(10),lambda:None)
+            try:
+                active=service.generate(self.request())
+                with self.assertRaises(ValueError):service.call('forget',{'id':active['id']})
+                # A finished history entry can be cleared while another series is waiting.
+                with service.connect() as db:db.execute("INSERT INTO batches SELECT ?,created_at,updated_at,'failed',config,'0',NULL,NULL,'' FROM batches WHERE id=?",('f'*32,active['id']))
+                self.assertEqual(service.call('forget',{'all_finished':True}),{'removed':1})
+                self.assertEqual(service.history({})['items'][0]['id'],active['id'])
+                service.call('cancel',{'id':active['id']})
+                self.assertEqual(service.call('forget',{'id':active['id']}),{'removed':1})
+                self.assertEqual(service.history({})['items'],[])
+            finally:gate.set();self.wait(jobs)
+
+    def test_forgotten_series_still_allows_folder_pin_to_cover_plugin_copies(self):
+        from app.privacy.service import PrivacyService
+        from app.privacy.vault import viewer
+        from app.privacy.crypto import MAGIC
+        from test_privacy import credentials
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            with patch('app.paths.OUTPUTS',root/'outputs'):
+                service,jobs,_,_,studio=self.fixture(root)
+                studio.plugins=SimpleNamespace(loaded={'moss-shuffle':{'service':service}})
+                result=service.generate(self.request('1'));self.wait(jobs)
+                batch=service.batch(result['id']);item=service.image(result['id'],0)
+                service.call('forget',{'id':result['id']})
+                scope='space:'+batch['group_id'];_,config,key=credentials(scope)
+                session=viewer.set('synthetic-forgotten-series')
+                try:
+                    PrivacyService(studio,service.vault).protect(scope,config,key,{'name':'Synthetic protected folder'})
+                    self.assertTrue((service.context.outputs/item['output']).read_bytes().startswith(MAGIC))
+                    self.assertTrue((root/'outputs'/item['asset']).read_bytes().startswith(MAGIC))
+                finally:viewer.reset(session)
+
+    def test_csv_import_encodings_delimiters_and_multiline_prompts_are_editable_entries_only(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service,jobs,_,calls,_=self.fixture(Path(temporary))
+            cases=[
+                ('\ufeffprompt,ratio\n"A garden, with roses",16:9\n"A\nsecond line",\n','utf-8',
+                 [{'prompt':'A garden, with roses','ratio':'16:9'},{'prompt':'A\nsecond line','ratio':'auto'}]),
+                ('Beschreibung;Format\nEin grüner Wald;3:2\nEin See;Automatisch\n','utf-16',
+                 [{'prompt':'Ein grüner Wald','ratio':'3:2'},{'prompt':'Ein See','ratio':'auto'}]),
+                ('Ein schöner Garten\t9:16\nEin Berg\t\n','cp1252',
+                 [{'prompt':'Ein schöner Garten','ratio':'9:16'},{'prompt':'Ein Berg','ratio':'auto'}]),
+                ('prompt\nA mountain\nA lake\n','utf-8',
+                 [{'prompt':'A mountain','ratio':'auto'},{'prompt':'A lake','ratio':'auto'}])]
+            for text,encoding,expected in cases:
+                with self.subTest(encoding=encoding,text=text):
+                    self.assertEqual(service.upload('prompts.csv',text.encode(encoding)),{'prompts':expected})
+            self.assertEqual(calls,[]);self.assertFalse(jobs.snapshot()['active'])
+            self.assertEqual(service.history({})['items'],[])
+
+    def test_csv_errors_reject_the_entire_import(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service,_,_,_,_=self.fixture(Path(temporary))
+            for text in ('','prompt,ratio\n','prompt,ratio\nValid,1:1\nInvalid,25:1\n',
+                         'prompt\nAn unquoted, comma\n','prompt,ratio\nA,b,c\n',
+                         'prompt\n'+('x'*4001),'prompt\n'+'A scene\n'*1001):
+                with self.subTest(text=text[:80]),self.assertRaises(ValueError):service.upload('prompts.csv',text.encode())
+            with self.assertRaises(ValueError):service.upload('not-a-csv.txt',b'A scene')
+            self.assertEqual(service.history({})['items'],[])
 
     def test_auto_format_is_drawn_for_each_image_and_results_are_paged(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -1,5 +1,7 @@
 """Lazy sequential MOSS batches: fixed queue/RAM cost regardless of requested count."""
 import copy
+import csv
+import io
 import json
 import math
 import re
@@ -185,7 +187,13 @@ class Service:
                 other=self.vault.scope_for(source)
                 if other:self.vault.require(other);raise ValueError('Bitte den PIN-Schutz vor dem Fortsetzen entfernen.')
                 metadata=json.loads(source.with_suffix('.meta').read_text(encoding='utf-8'))
+                parameters=metadata.get('parameters',{})
+                if isinstance(parameters,dict) and 'parameters' in parameters:parameters=parameters['parameters']
+                if not isinstance(parameters,dict) or any(parameters.get(key)!=request[key] for key in ('prompt','seed','width','height','steps')):
+                    raise ValueError('MOSS-Ausgabe stimmt nicht mit der gespeicherten Bildkonfiguration überein.')
                 metadata['plugin_batch']={'plugin':self.context.id,'batch':identity,'index':index}
+                metadata['shuffle']={'batch':identity,'image':str(index+1),'prompt':item['prompt'],
+                    'ratio':item['ratio'],'seed':item['seed'],'steps':config['steps'],'size':config['size'],'model':config['model']}
                 metadata['job_id']=job.job_id
                 write_json(source.with_suffix('.meta'),metadata)
                 group=self.groups.assign_batch(self.context.id,identity,config['name'],asset)
@@ -225,6 +233,9 @@ class Service:
         state=self.context.jobs.snapshot();live=None
         if state.get('active') and any(batch['job_id']==state['id'] for batch in batches):
             preview=state.get('preview');live={'id':state['id'],'description':state['description'],'progress':state['progress']}
+            active=next(batch for batch in batches if batch['job_id']==state['id'])
+            item=self.image(active['id'],int(active['completed']))
+            if item and not active['locked']:live.update(image_number=str(int(item['index'])+1),prompt=item['prompt'],ratio=item['ratio'],seed=item['seed'])
             if preview:live['preview']={key:preview[key] for key in ('revision','step','total')};live['preview']['url']='/api/preview?v='+preview['revision']
         return {'items':batches,'page':page,'pages':max(1,(total+9)//10),'live':live}
 
@@ -241,7 +252,56 @@ class Service:
             items.append(item)
         return {'items':items,'page':page,'pages':max(1,(total+23)//24),'total':total}
 
-    def privacy_jobs(self,identity):return [self.batch(identity).get('job_id')]
+    def privacy_jobs(self,identity):
+        try:return [self.batch(identity).get('job_id')]
+        except ValueError:return []  # Images outlive a deliberately removed history entry.
+
+    def forget(self,data):
+        with self.context.jobs.lock,self.lock,self.connect() as db:
+            if data.get('all_finished') is True:
+                identities=[row[0] for row in db.execute("SELECT id FROM batches WHERE status NOT IN ('queued','running')")]
+            else:
+                batch=self.batch(data.get('id'))
+                if batch['status'] in ACTIVE:raise ValueError('Bitte die Serie vor dem Entfernen stoppen.')
+                identities=[batch['id']]
+            for identity in identities:
+                for suffix in ('.zip','.zip.tmp'):(self.context.outputs/(identity+suffix)).unlink(missing_ok=True)
+                db.execute('DELETE FROM images WHERE batch=?',(identity,))
+                db.execute('DELETE FROM batches WHERE id=?',(identity,))
+        return {'removed':len(identities)}
+
+    def upload(self,filename,raw):
+        if not filename.lower().endswith('.csv'):raise ValueError('Bitte eine CSV-Datei auswählen.')
+        try:text=raw.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            try:text=raw.decode('utf-16') if raw.startswith((b'\xff\xfe',b'\xfe\xff')) else raw.decode('cp1252')
+            except UnicodeError:raise ValueError('Die CSV-Kodierung konnte nicht gelesen werden.') from None
+        try:
+            sample=text[:8192]
+            try:dialect=csv.Sniffer().sniff(sample,delimiters=',;\t')
+            except csv.Error:dialect=csv.excel
+            reader=csv.reader(io.StringIO(text),dialect=dialect,strict=True)
+            rows=[row for row in reader if any(cell.strip() for cell in row)]
+        except csv.Error:raise ValueError('Die CSV-Datei ist ungültig. Prompts mit Trennzeichen bitte in Anführungszeichen setzen.') from None
+        if not rows:raise ValueError('Die CSV-Datei enthält keine Prompts.')
+        headings=[cell.strip().casefold() for cell in rows[0]]
+        prompt_names={'prompt','text','beschreibung'};ratio_names={'ratio','aspect_ratio','aspect ratio','format','seitenverhältnis'}
+        header=any(value in prompt_names for value in headings)
+        prompt_index=next((index for index,value in enumerate(headings) if value in prompt_names),0)
+        ratio_index=next((index for index,value in enumerate(headings) if value in ratio_names),None) if header else 1
+        entries=[]
+        for number,row in enumerate(rows[1:] if header else rows,2 if header else 1):
+            if len(row)>(len(headings) if header else 2):
+                raise ValueError(f'CSV-Zeile {number}: Zu viele Spalten. Prompts mit Trennzeichen bitte in Anführungszeichen setzen.')
+            prompt=row[prompt_index].strip() if prompt_index<len(row) else ''
+            ratio=row[ratio_index].strip() if ratio_index is not None and ratio_index<len(row) else ''
+            if ratio.casefold() in ('','auto','automatic','automatisch','random','zufällig'):ratio='auto'
+            if not 1<=len(prompt)<=4000 or ratio not in (*RATIOS,'auto'):
+                raise ValueError(f'CSV-Zeile {number}: Prompt oder Format ist ungültig.')
+            entries.append({'prompt':prompt,'ratio':ratio})
+        if not entries:raise ValueError('Die CSV-Datei enthält keine Prompts.')
+        if len(entries)>1000 or sum(len(row['prompt']) for row in entries)>200000:raise ValueError('Die CSV-Liste ist zu groß (höchstens 1.000 Prompts).')
+        return {'prompts':entries}
 
     def download(self,identity):
         with self.context.jobs.lock,self.lock:
@@ -253,7 +313,6 @@ class Service:
         batch=self.batch(identity);self.require(batch)
         if batch['status'] in ACTIVE:raise ValueError('Bitte die Serie vor dem Export stoppen oder abschließen.')
         # Stream ordinary ZIPs to disk; protected exports are decrypted only in memory.
-        import io
         from fastapi.responses import Response
         private=bool(self.scopes(batch));target=self.context.outputs/(identity+'.zip')
         buffer=io.BytesIO() if private else target.with_suffix('.zip.tmp')
@@ -278,6 +337,7 @@ class Service:
         if action=='generate':return self.generate(data)
         if action=='history':return self.history(data)
         if action=='results':return self.results(data)
+        if action=='forget':return self.forget(data)
         if action=='resume':
             with self.context.jobs.lock,self.lock:self.enqueue(data.get('id'))
             return {'queued':True}

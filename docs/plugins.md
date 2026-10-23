@@ -150,6 +150,23 @@ Eingabeschrift mindestens 16 px. OpenGyms Bottom-Navigation und sichere Bildschi
 **Plugins → Bilder → MOSS Shuffle**. Jeder Prompt erhält eine eigene Karte mit Text und optionalem
 festem Format. **Eintrag hinzufügen** ergänzt darunter eine weitere gleichwertige Karte;
 es gibt weder ein übergeordnetes Hauptmotiv noch eine separate Sammelliste.
+**CSV importieren** ergänzt die vorhandenen Einträge um eine Karte je Datenzeile. Der Import
+startet keine Generierung. Unterstützt werden Komma, Semikolon oder Tab als Trennzeichen,
+UTF-8 (auch mit BOM), UTF-16 mit BOM und Windows-1252. Mit Kopfzeile heißen die Spalten
+`prompt` und optional `ratio` (auch `text`/`beschreibung` und `format`/`aspect_ratio`);
+ohne Kopfzeile steht der Prompt in Spalte 1 und das optionale Format in Spalte 2.
+Leeres Format oder `auto` bedeutet automatisch. Prompts mit Trennzeichen oder Zeilenumbrüchen
+müssen CSV-üblich in Anführungszeichen stehen. Der gesamte Import wird geprüft, bevor die
+Karten ergänzt werden (maximal 1.000 Einträge bzw. 200.000 Prompt-Zeichen insgesamt).
+
+```csv
+prompt,ratio
+"Ein Leuchtturm im Sturm",16:9
+"Ein Garten mit Rosen, Lavendel und einem Brunnen",auto
+```
+
+Eine fertige Testliste mit zwölf Motiven liegt unter [`examples/moss-shuffle-test.csv`](examples/moss-shuffle-test.csv).
+
 Das Format einer Karte hat Vorrang vor dem zentralen Standardformat. Sind beide auf automatisch bzw.
 zufällig gestellt, wird vor jedem Bild eines der sieben üblichen Formate neu ausgewählt.
 Prompts werden gleichverteilt **mit Wiederholung** gezogen, Seeds werden pro Bild neu ausgewürfelt.
@@ -163,6 +180,17 @@ im RAM angelegt. Auswahl, Seed und Fortschritt werden bildweise in
 Stoppen erhält fertige Bilder. Fortsetzen nach Stopp, Fehler oder Neustart erzeugt erfolgreiche Bilder
 nicht erneut und verwendet für ein unterbrochenes Bild dieselbe bereits gezogene Konfiguration.
 Nach einem Neustart startet keine Serie automatisch.
+Ein Bild verwendet während sämtlicher Sampling-Schritte dieselbe gespeicherte Konfiguration.
+Die `.meta`-Dateien von Original und Export enthalten unter `shuffle` den tatsächlich gezogenen
+Prompt, Seed, Format, Bildnummer und die zentralen Parameter; vor dem Speichern wird die
+Modellausgabe gegen die gespeicherte Konfiguration geprüft. Live-Vorschau-Versionen sind pro
+Frame eindeutig und lösen exakt diesen Frame auf, auch bei gleichen Schrittnummern in Serien.
+Die schnelle latente Vorschau ist eine Annäherung und kann sich beim Sampling deutlich ändern.
+
+Serien lassen sich einzeln **aus der Historie entfernen**. **Historie leeren** entfernt alle
+fertigen, gestoppten, unterbrochenen und fehlgeschlagenen Serien nach Bestätigung. Laufende und
+wartende Serien bleiben erhalten. Die Bilder, Metadaten und Spaces-Ordner bleiben in beiden
+Fällen bestehen; nur die Wiederaufnahme-/Export-Historie und zwischengespeicherte ZIPs entfallen.
 
 Jeder Lauf erhält einen benannten Spaces-Ordner. Modelloriginale bleiben flach unter `outputs/MOSS/`,
 PNG-Exportkopien mit je einer `.meta` flach unter `outputs/plugins/moss-shuffle/`.
