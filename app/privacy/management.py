@@ -65,7 +65,7 @@ class ProtectionManagement:
         state=self.studio.jobs.snapshot();active={row['id'] for row in ([state] if state['active'] else [])+state.get('queue',[])}
         if current and current[0] in active:raise ValueError('Für diesen Ordner wird bereits ein Cover erzeugt.')
         prompt=value['prompt'] or value['name']
-        request=dict(prompt='Create a distinctive square cover illustration: '+prompt+'. No text or lettering.',negative_prompt='text, watermark',width=512,height=512,steps=30,cfg=3.0,seed=int(uuid.uuid4().hex[:8],16),num_images=1,offload='sequential')
+        request=dict(prompt='Create a distinctive square cover illustration: '+prompt+'. No text or lettering.',negative_prompt='text, watermark',width=512,height=512,steps=30,cfg=3.0,seed=int(uuid.uuid4().hex[:8],16),num_images=1,offload='auto')
         engine.validate(request)
         def status(value,error=None):
             with self.vault.connect() as db:db.execute('UPDATE protection_labels SET cover_status=?,cover_error=? WHERE scope=?',(value,error,scope))

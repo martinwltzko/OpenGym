@@ -43,7 +43,7 @@ from inference_runtime import (
 logger = logging.getLogger(__name__)
 
 COMPONENTS = ("transformer", "text_encoder", "tokenizer", "vae", "scheduler")
-PROFILES = ("auto", "16gb", "24gb", "48gb")
+PROFILES = ("auto", "12gb", "16gb", "24gb", "48gb")
 
 
 def is_model_bundle(path):
@@ -90,8 +90,9 @@ def profile_defaults(profile, vram_gb=None):
     if profile == "auto":
         if vram_gb is None:
             vram_gb = cuda_budget_gib() if torch.cuda.is_available() else 24
-        profile = "16gb" if vram_gb < 20 else "24gb" if vram_gb < 40 else "48gb"
-    return {"16gb": ("model", 1024, 1024), "24gb": ("model", 1024, 1024), "48gb": ("none", 1024, 1024)}[
+        profile = "12gb" if vram_gb < 14 else "16gb" if vram_gb < 20 else "24gb" if vram_gb < 40 else "48gb"
+    return {"12gb": ("auto", 1024, 1024), "16gb": ("auto", 1024, 1024),
+            "24gb": ("model", 1024, 1024), "48gb": ("none", 1024, 1024)}[
         profile
     ]
 
@@ -113,7 +114,7 @@ class GenerationConfig:
     slg_scale: float = 0.0
     slg_start: float = 0.0
     slg_stop: float = 1.0
-    offload: str = "model"
+    offload: str = "auto"
     compile_transformer: bool = False
 
     def layers(self, name):
@@ -145,7 +146,7 @@ class GenerationConfig:
             raise ValueError("Seed must be -1 (random) or an integer from 0 to 2⁵³−1 (browser-safe range).")
         if not 1 <= self.max_sequence_length <= 4096:
             raise ValueError("Maximum text length must be between 1 and 4096.")
-        if self.offload not in ("none", "model", "sequential"):
+        if self.offload not in ("auto", "balanced", "none", "model", "sequential"):
             raise ValueError("Unknown offload mode.")
         if not isinstance(self.compile_transformer, bool):
             raise ValueError("Compile transformer must be true or false.")
@@ -276,30 +277,39 @@ class ModelRunner:
                 )
                 return callback_kwargs
 
-            try:
-                key = (str(model), config.offload, config.compile_transformer)
-                if key != self.key:
-                    report(0, desc="Loading model")
+            offload = config.offload
+            for attempt in range(2):
+                try:
+                    key = (str(model), config.offload, config.compile_transformer)
+                    if key != self.key:
+                        report(0, desc="Loading model")
+                        self.unload()
+                        self.pipe = load_pipeline(
+                            model, offload, config.compile_transformer, self.local_files_only
+                        )
+                        self.key = key
+                    depth = self.pipe.transformer.config.num_layers
+                    layers = config.layers("uncond_skip_layers") + config.layers("slg_layers")
+                    if any(layer >= depth for layer in layers):
+                        raise ValueError(f"SLG layer index must be below {depth}.")
+                    set_scheduler(self.pipe, config.shift)
+                    images = generate_with_progress(
+                        self.pipe, report_stage, report_step,
+                        **config.pipeline_kwargs(),
+                        generator=torch.Generator("cpu").manual_seed(config.seed),
+                    ).images
+                    break
+                except torch.cuda.OutOfMemoryError as exc:
+                    retry = (attempt == 0 and config.offload == "auto" and not config.compile_transformer
+                             and getattr(self.pipe, "_moss_offload_mode", None) != "sequential")
                     self.unload()
-                    self.pipe = load_pipeline(
-                        model, config.offload, config.compile_transformer, self.local_files_only
-                    )
-                    self.key = key
-                depth = self.pipe.transformer.config.num_layers
-                layers = config.layers("uncond_skip_layers") + config.layers("slg_layers")
-                if any(layer >= depth for layer in layers):
-                    raise ValueError(f"SLG layer index must be below {depth}.")
-                set_scheduler(self.pipe, config.shift)
-                images = generate_with_progress(
-                    self.pipe, report_stage, report_step,
-                    **config.pipeline_kwargs(),
-                    generator=torch.Generator("cpu").manual_seed(config.seed),
-                ).images
-            except torch.cuda.OutOfMemoryError as exc:
-                self.unload()
-                raise ValueError(
-                    "GPU memory exhausted. Try fewer/smaller images or a lower-memory offload mode."
-                ) from exc
+                    if not retry:
+                        raise ValueError(
+                            "GPU memory exhausted. Try fewer/smaller images or sequential offloading."
+                        ) from exc
+                    offload = "sequential"
+                    logger.warning("MOSS automatic mode exhausted VRAM; retrying once with sequential offloading.")
+                    report(0, desc="VRAM full · retrying with low memory")
             report(0, desc="Saving images and parameters")
             folder = self.output_dir / uuid4().hex
             if publish is None:folder.mkdir(parents=True, exist_ok=True)
@@ -324,6 +334,7 @@ class ModelRunner:
                 "pipeline_class": type(self.pipe).__name__,
                 "pipeline_module": type(self.pipe).__module__,
                 "parameters": asdict(config),
+                "memory_mode": getattr(self.pipe, "_moss_offload_mode", config.offload),
                 "sampler": "Euler",
                 "weight_dtype": "bfloat16",
                 "vae_dtype": "float32",
@@ -534,6 +545,8 @@ def build_app(
                         with gr.Row():
                             offload = gr.Dropdown(
                                 choices=[
+                                    ("Automatic · recommended", "auto"),
+                                    ("Balanced · DiT stays on GPU", "balanced"),
                                     ("GPU resident", "none"),
                                     ("Component", "model"),
                                     ("Sequential · fallback", "sequential"),

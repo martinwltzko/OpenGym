@@ -186,7 +186,7 @@ class ThumbnailService:
                       'Fill the frame. No text, no typography, no lettering, no watermark.')
             seed = secrets.randbelow(2**32)
             request = dict(prompt=prompt, negative_prompt='text, letters, watermark, low quality',
-                           width=512, height=512, steps=30, cfg=3.0, seed=seed, num_images=1, offload='sequential')
+                           width=512, height=512, steps=30, cfg=3.0, seed=seed, num_images=1, offload='auto')
             engine.validate(request)
             self.store.update(identity, status='queued', error=None, model=spec['id'], job_id=None)
 

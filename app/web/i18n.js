@@ -572,6 +572,7 @@ Deine Sprachausgabe wird erzeugt.|Deine Sprachausgabe wird erzeugt.|Generating y
 Die ersten 1.200 Zeichen wurden für die Sprachausgabe übernommen.|Die ersten 1.200 Zeichen wurden für die Sprachausgabe übernommen.|The first 1,200 characters were copied for speech generation.
 Hörproben werden erzeugt und lokal gespeichert.|Hörproben werden erzeugt und lokal gespeichert.|Voice previews are being generated and saved locally.
 Stimmenprofil gespeichert. Die eigene Hörprobe wird jetzt erzeugt.|Stimmenprofil gespeichert. Die eigene Hörprobe wird jetzt erzeugt.|Voice profile saved. Its preview is being generated.
+VRAM full · retrying with low memory|VRAM voll · neuer Versuch mit weniger Speicher|VRAM full · retrying with low memory
 `;
   const dictionary = new Map();
   for (const line of entries.trim().split('\n')) {

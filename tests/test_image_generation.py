@@ -7,6 +7,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from app.image_generation import ImageGenerationBatch, batch_size
 from app.jobs import StudioJobs
@@ -45,6 +46,23 @@ def finish(jobs):
 
 
 class ImageGeneration(unittest.TestCase):
+    def test_http_generation_selects_automatic_memory_placement(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from app import api
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            studio = SimpleNamespace(jobs=StudioJobs(root/'jobs.json'), generate=Mock(return_value={'queued': True}))
+            with patch.object(api, 'ROOT', root/'inference/MOSS'), patch.object(api, 'OUTPUTS', root/'outputs'), \
+                    patch('app.resources.ResourceMonitor', return_value=SimpleNamespace(snapshot=lambda: {})):
+                application = FastAPI(); application.include_router(api.router(studio))
+                with TestClient(application) as browser:
+                    response = browser.post('/opengym/generate', json={'prompt': 'A neutral shape', 'steps': 50,
+                        'size': 'Full · 1024', 'model': 'moss-sft'})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(studio.generate.call_args.args[9], 'Automatic · recommended')
+                self.assertEqual(studio.generate.call_args.kwargs['model'], 'moss-sft')
+
     def batch(self, root, count, engine=None):
         engine = engine or Engine(root)
         config = {'prompt':'A neutral test shape', 'seed':2**32-2, 'num_images':1}

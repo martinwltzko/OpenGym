@@ -48,7 +48,9 @@ for line in sys.stdin:
         runner.output_dir=request_staging
         def progress(value, desc="Working…", **_):
             global previewer
-            if not staged and desc == "Encoding prompt" and previewer is None:
+            if not staged and desc == "Encoding prompt" and (previewer is None or previewer.scheduler is not runner.pipe.scheduler):
+                if previewer is not None:
+                    previewer.restore()
                 previewer = MossPreview(runner.pipe, ROOT / "cache" / "live-previews" / request_id,
                     lambda path, step, total, milliseconds: emit(request_id, "preview", path=path,
                         step=step, total=total, milliseconds=round(milliseconds, 2)),

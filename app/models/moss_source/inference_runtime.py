@@ -51,10 +51,37 @@ def configure_pipeline(pipe, offload="auto", compile_transformer=False):
         pipe.vae.enable_tiling()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if offload == "auto":
-        offload = "none" if device == "cpu" or cuda_budget_gib() >= 40 else "model"
+        budget = cuda_budget_gib()
+        if device == "cpu" or budget >= 40:
+            offload = "none"
+        elif budget >= 20:
+            offload = "model"
+        else:
+            offload = "balanced"
     if compile_transformer and offload == "sequential":
         raise ValueError("Compilation is incompatible with sequential offload.")
-    if offload == "model":
+    pipe._moss_offload_hooks = []
+    if offload == "balanced":
+        from accelerate import cpu_offload, cpu_offload_with_hook
+
+        # The 16 GiB text encoder cannot fit on a 12 GiB GPU. Stream only it;
+        # keep the ~9.5 GiB DiT on the GPU across both CFG forwards of every step.
+        # Keep these separate from Diffusers' _all_hooks: maybe_free_model_hooks
+        # would otherwise replace them with whole-model offloading after a run.
+        pipe.remove_all_hooks()
+        pipe.to("cpu")
+        execution_device = torch.device("cuda:0" if device == "cuda" else "cpu")
+        if pipe.text_encoder is not None:
+            cpu_offload(pipe.text_encoder, execution_device=execution_device, offload_buffers=True)
+        _, transformer_hook = cpu_offload_with_hook(pipe.transformer, execution_device=execution_device)
+        hooks = [transformer_hook]
+        if pipe.vae is not None:
+            _, vae_hook = cpu_offload_with_hook(
+                pipe.vae, execution_device=execution_device, prev_module_hook=transformer_hook
+            )
+            hooks.append(vae_hook)
+        pipe._moss_offload_hooks = hooks
+    elif offload == "model":
         pipe.enable_model_cpu_offload(device=device)
     elif offload == "sequential":
         pipe.enable_sequential_cpu_offload(device=device)
@@ -62,6 +89,7 @@ def configure_pipeline(pipe, offload="auto", compile_transformer=False):
         pipe.to(device)
     else:
         raise ValueError(f"Unknown offload mode: {offload}")
+    pipe._moss_offload_mode = offload
     if compile_transformer:
         for block in (*pipe.transformer.layers, *pipe.transformer.text_embedder.blocks):
             block.compile(backend="inductor", fullgraph=True, dynamic=True, mode="default")
@@ -81,7 +109,12 @@ def generate_with_progress(pipe, report_stage, report_step, **kwargs):
 
     pipe.progress_bar = progress
     try:
+        # Also supports repeated calls after a caller used the pipeline directly.
+        for hook in getattr(pipe, "_moss_offload_hooks", ()):
+            hook.offload()
         report_stage("encode")
         return pipe(**kwargs)
     finally:
         pipe.progress_bar = progress_bar
+        for hook in getattr(pipe, "_moss_offload_hooks", ()):
+            hook.offload()

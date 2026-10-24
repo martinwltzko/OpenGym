@@ -31,6 +31,7 @@ class MossShuffle(unittest.TestCase):
             def unload(self):self.released+=1
             def validate(self,request):
                 test.assertEqual(request['num_images'],1)
+                test.assertEqual(request['offload'],'auto')
                 test.assertEqual(request['width']%16,0);test.assertEqual(request['height']%16,0)
             def generate(self,request,progress,preview=None):
                 if self.hook:self.hook()

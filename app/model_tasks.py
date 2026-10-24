@@ -192,7 +192,7 @@ class ModelTasks:
         if quality not in IMAGE_QUALITY:raise ValueError('Ungültige Bildqualität.')
         size,steps=IMAGE_QUALITY[quality]
         request={'prompt':prompt,'negative_prompt':'','width':size,'height':size,'steps':steps,
-            'cfg':3.0,'seed':int(uuid.uuid4().hex[:8],16),'num_images':1,'offload':'sequential'}
+            'cfg':3.0,'seed':int(uuid.uuid4().hex[:8],16),'num_images':1,'offload':'auto'}
         engine.validate(request); self.context.prepare(engine)
         try:
             from app.chat_assets import ChatAssets
@@ -261,7 +261,7 @@ class ModelTasks:
         scene_prompt=prompt+'\nCharacter appearance (keep identities distinct):\n'+visual
         seed=int(uuid.uuid4().hex[:8],16)
         request={'prompt':scene_prompt,'negative_prompt':'','width':size,'height':size,'steps':steps,
-            'cfg':3.0,'seed':seed,'num_images':1,'offload':'sequential'}
+            'cfg':3.0,'seed':seed,'num_images':1,'offload':'auto'}
         def progress(start,span,label):
             def report(value=0,desc='',**kwargs):
                 job.check()

@@ -504,7 +504,7 @@ def router(studio):
         return invoke(lambda: studio.generate(data.get("prompt", ""), data.get("size", "Draft · 512"),
             data.get("ratio", "1:1"), data.get("steps", 50), data.get("cfg", 3), data.get("seed", 42),
             data.get("randomize", True), data.get("count", 1), data.get("negative", ""),
-            "Low memory · recommended for 12 GB", enqueue=True, model=data.get("model")))
+            "Automatic · recommended", enqueue=True, model=data.get("model")))
 
     @api.post("/edit")
     def edit(data: dict = Body(...)):

@@ -174,7 +174,7 @@ class Service:
                 def progress(value=0,desc='',**kwargs):
                     job.report(index/total,desc=f'Bild {index+1}/{total} · {desc}')
                 request={'prompt':item['prompt'],'negative_prompt':'','width':item['width'],'height':item['height'],
-                    'steps':config['steps'],'cfg':3.0,'seed':item['seed'],'num_images':1,'offload':'sequential'}
+                    'steps':config['steps'],'cfg':3.0,'seed':item['seed'],'num_images':1,'offload':'auto'}
                 engine.validate(request)
                 if not item.get('asset'):
                     paths,_,_=engine.generate(request,progress,preview=job.preview)

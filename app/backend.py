@@ -76,7 +76,9 @@ def before_edit():
     models.unload(except_ids=(models.spec("image_edit")["id"],))
 
 SIZES = {"Draft · 512": 512**2, "Medium · 768": 768**2, "Full · 1024": 1024**2}
-MEMORY = {"Low memory · recommended for 12 GB": "sequential",
+MEMORY = {"Automatic · recommended": "auto",
+          "Balanced · DiT stays on GPU": "balanced",
+          "Low memory · slower fallback": "sequential",
           "Component offload · needs more VRAM": "model"}
 PROMPTS = [
     "A tiny glass greenhouse in a mossy forest, glowing warmly at dusk, ferns and wildflowers, delicate architectural details, cinematic photography.",
