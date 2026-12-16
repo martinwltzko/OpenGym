@@ -117,7 +117,9 @@ class VoiceNotes(unittest.TestCase):
             gate.set();finish(chat.jobs)
             self.assertEqual(calls[0][1],'preset-Ryan');self.assertEqual(answer['requests'][0]['status'],'complete')
             temporary=chat.new(True)['current']
-            with self.assertRaises(ValueError):requests.configure(temporary,config)
+            requests.configure(temporary,config)
+            self.assertTrue(requests.profile(chat.conversations[temporary])['voice_enabled'])
+            self.assertNotIn(temporary,chat.store.load())
 
     @patch('app.chat_voice.contact',return_value=CONTACT)
     def test_chat_reply_knows_it_can_send_voice_and_delete_cancels_queued_voice(self,_):

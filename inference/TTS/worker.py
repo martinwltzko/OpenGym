@@ -1,5 +1,6 @@
 """One local voice request. Exiting releases the complete TTS CUDA context."""
 import io
+import base64
 import json
 import os
 import re
@@ -34,7 +35,9 @@ def main():
         identity=request['output_plugin']
         if not re.fullmatch(r'[a-z][a-z0-9-]{1,47}',identity):raise ValueError('Invalid plugin output namespace')
         output=ROOT.parents[1]/'outputs/plugins'/identity
-    output.mkdir(parents=True, exist_ok=True)
+    temporary=request.get('temporary') is True
+    if temporary and not request.get('owner'):raise ValueError('Temporary voice notes need a conversation owner.')
+    if not temporary:output.mkdir(parents=True, exist_ok=True)
     items = request.get("batch_items") or request.get("preview_items") or [dict(request, speaker=speaker)
         for speaker in (request.get("preview_speakers") or [request["speaker"]])]
     clips = []
@@ -99,11 +102,16 @@ def main():
             maximum=max(max(peaks),.001)
             metadata['waveform']=[round(peak/maximum,3) for peak in peaks]
             from app.voice_output import publish_voice
-            path=publish_voice(buffer.getvalue(),metadata,output,owner=request.get('owner'),name=name,root=ROOT.parents[1])
-            clip={"path": str(path), "metadata": metadata}
+            if temporary:
+                from app.chat_voice import MAX_VOICE_SECONDS
+                if len(wavs[audio_index])/rate>MAX_VOICE_SECONDS:raise ValueError('Die Sprachnachricht überschreitet 30 Sekunden.')
+                clip={'data':base64.b64encode(buffer.getvalue()).decode('ascii'),'metadata':metadata}
+            else:
+                path=publish_voice(buffer.getvalue(),metadata,output,owner=request.get('owner'),name=name,root=ROOT.parents[1])
+                clip={"path": str(path), "metadata": metadata}
             clips.append(clip)
             if request.get('batch_items'): print('OPENGYM_CLIP '+json.dumps(clip),flush=True)
-    print("OPENGYM_RESULT " + json.dumps({"path": clips[-1]["path"], "clips": clips}), flush=True)
+    print("OPENGYM_RESULT " + json.dumps({**({} if temporary else {"path":clips[-1]['path']}), "clips": clips}), flush=True)
 
 
 if __name__ == "__main__":

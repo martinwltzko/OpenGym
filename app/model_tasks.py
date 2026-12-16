@@ -150,7 +150,7 @@ class ModelTasks:
         raw=self.text(identity,[{'role':'system','content':instructions},{'role':'user','content':json.dumps({'USER':user[:4000],'reply':reply[:5000]},ensure_ascii=False)}],job,768,label='Sprachnachricht wird vorbereitet …',schema=VOICE_SCHEMA)
         return voice_request(raw)
 
-    def voice(self, identity, contact_id, script, job, token, group):
+    def voice(self, identity, contact_id, script, job, token, group, temporary=False):
         from app.chat_voice import request_for_contact,voice_request
         from app.chat_assets import ChatAssets
         from app.privacy import get_vault
@@ -158,12 +158,25 @@ class ModelTasks:
         owner=ChatAssets.owner(group[0],token);vault=get_vault(self.context.root)
         private=vault.protected(owner['scope']);engine=self.context.models.engine('speech',identity)
         if not engine.installed():raise ValueError('Qwen TTS ist nicht installiert.')
+        if temporary and not getattr(engine,'supports_temporary_voice',False):raise ValueError('Dieses TTS-Modell unterstützt noch keine temporäre Ausgabe.')
         if private and not getattr(engine,'supports_private_voice',False):raise ValueError('Dieses TTS-Modell unterstützt noch keine verschlüsselte Ausgabe.')
         request=request_for_contact(contact_id,script,self.context.root)
         request['owner']=owner
+        if temporary:request['temporary']=True
         self.context.prepare(engine)
         try:
             job.report(0,desc='Lade Qwen TTS …');result=engine.generate(request,job)
+            if temporary:
+                import base64
+                import io
+                import wave
+                clip=result['clips'][0];raw=base64.b64decode(clip['data'],validate=True)
+                with wave.open(io.BytesIO(raw),'rb') as audio:duration=audio.getnframes()/audio.getframerate()
+                if duration>30:raise ValueError('Die Sprachnachricht überschreitet 30 Sekunden.')
+                job.check();metadata=clip.get('metadata',{})
+                media=self.context.temporary_media.put(group[0].split(':',1)[1],token,raw,'wav',metadata)
+                return {**media,'duration':duration,'waveform':metadata.get('waveform',[]),'created_at':metadata.get('created_at'),
+                    'contact_id':contact_id,'speaker':request['contact_name'],'instruct_applied':request['instruct_applied']}
             source=Path(result['path']).resolve();outputs=(self.context.root/'outputs').resolve()
             if source.parent!=outputs/'TTS' or source.suffix!='.wav' or not source.is_file():raise ValueError('Ungültige Sprachausgabe.')
             asset=source.relative_to(outputs).as_posix()
@@ -186,7 +199,7 @@ class ModelTasks:
                 'duration':duration,'waveform':audio_metadata.get('waveform',[]),'created_at':audio_metadata.get('created_at'),'contact_id':contact_id,'speaker':request['contact_name'],'instruct_applied':request['instruct_applied']}
         finally:engine.unload()
 
-    def image(self, identity, prompt, job, token, group=None, quality='standard'):
+    def image(self, identity, prompt, job, token, group=None, quality='standard', temporary=False):
         engine=self.context.models.engine('text_to_image',identity)
         if not engine.installed(): raise ValueError('Bildmodell ist nicht installiert.')
         if quality not in IMAGE_QUALITY:raise ValueError('Ungültige Bildqualität.')
@@ -197,6 +210,14 @@ class ModelTasks:
         try:
             from app.chat_assets import ChatAssets
             owner=ChatAssets.owner(group[0],token) if group else None
+            if temporary:
+                generate=getattr(engine,'generate_temporary',None)
+                if not generate or not owner:raise ValueError('Dieses Bildmodell unterstützt noch keine temporäre Ausgabe.')
+                paths,metadata,message=generate(request,job.report,owner=owner)
+                job.check()
+                media=self.context.temporary_media.put(group[0].split(':',1)[1],token,paths[0],'png',
+                    {'model':identity,'prompt':prompt,'parameters':request,'quality':quality})
+                return {**media,'prompt':prompt}
             generate=getattr(engine,'generate_owned',None) if owner else None
             from app.privacy import get_vault
             vault=get_vault(self.context.root)

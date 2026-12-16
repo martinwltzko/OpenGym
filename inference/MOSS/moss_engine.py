@@ -45,7 +45,7 @@ class MossEngine:
 
         threading.Thread(target=read, daemon=True).start()
 
-    def generate(self, model, config, progress, preview=None, owner=None, staged=False):
+    def generate(self, model, config, progress, preview=None, owner=None, staged=False, temporary=False):
         with self.lock:
             self._start()
             request_id = uuid.uuid4().hex
@@ -53,7 +53,7 @@ class MossEngine:
                 from app.chat_assets import ChatAssets
                 owner=ChatAssets.owner(owner['scope'],owner['token']);request_id=owner['token']
             try:
-                self.process.stdin.write(json.dumps({"id": request_id, "model": model, "config": asdict(config),'owner':owner,'staged':staged}) + "\n")
+                self.process.stdin.write(json.dumps({"id": request_id, "model": model, "config": asdict(config),'owner':owner,'staged':staged,'temporary':temporary}) + "\n")
                 self.process.stdin.flush()
                 last_value, last_description = 0, "Loading model"
                 while True:

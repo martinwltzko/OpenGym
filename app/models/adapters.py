@@ -39,6 +39,12 @@ class MossAdapter:
         from gradio_app import GenerationConfig
         return self.engine.generate(self.model_path, GenerationConfig(**request), progress, owner=owner, staged=True)
 
+    def generate_temporary(self, request, progress, owner):
+        import base64
+        from gradio_app import GenerationConfig
+        images,metadata,message=self.engine.generate(self.model_path,GenerationConfig(**request),progress,owner=owner,temporary=True)
+        return [base64.b64decode(raw,validate=True) for raw in images],metadata,message
+
     def unload(self):
         return self.engine.unload()
 

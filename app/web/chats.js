@@ -57,7 +57,7 @@ renderConversationList = function(chat) {
 const baseRenderChat = renderChat;
 const chatRequestSettings=document.createElement('div');
 chatRequestSettings.className='chat-request-settings';
-chatRequestSettings.innerHTML=`<label class="chat-request-check"><input type="checkbox" id="chat-requests-enabled">Bildanfragen erlauben</label><label>Instruct-Modell<select id="chat-instruct-model"></select></label><label>Bildmodell<select id="chat-image-model"></select></label><label>Bildqualität<select id="chat-image-quality"><option value="standard">Standard · 1024 px · 50 Schritte</option><option value="compact">Kompakt · 768 px · 50 Schritte</option><option value="draft">Entwurf · 512 px · 20 Schritte</option></select></label><p class="form-hint">Nur auf ausdrücklichen Bildwunsch. Pro Gespräch gespeichert; in temporären Chats deaktiviert.</p><button type="button" class="secondary" id="chat-requests-save">Anfragen speichern</button>`;
+chatRequestSettings.innerHTML=`<label class="chat-request-check"><input type="checkbox" id="chat-requests-enabled">Bildanfragen erlauben</label><label>Instruct-Modell<select id="chat-instruct-model"></select></label><label>Bildmodell<select id="chat-image-model"></select></label><label>Bildqualität<select id="chat-image-quality"><option value="standard">Standard · 1024 px · 50 Schritte</option><option value="compact">Kompakt · 768 px · 50 Schritte</option><option value="draft">Entwurf · 512 px · 20 Schritte</option></select></label><p class="form-hint">Nur auf ausdrücklichen Bildwunsch. In temporären Chats bleiben Bilder und Sprachnachrichten nur im Arbeitsspeicher.</p><button type="button" class="secondary" id="chat-requests-save">Anfragen speichern</button>`;
 chatRequestSettings.querySelector('#chat-requests-save').insertAdjacentHTML('beforebegin',OpenGymChatVoice.fields('chat'));
 $('#dm-thread-screen .chat-settings').append(chatRequestSettings);
 let chatRequestsSignature='',chatRequestsSaving=false,chatRequestsDirty=false,chatRequestsIdentity=null;
@@ -111,12 +111,12 @@ function renderChatRequests(chat){
   for(const [id,key,role] of [['#chat-instruct-model','instruct_model','chat'],['#chat-image-model','image_model','text_to_image'],['#chat-voice-model','voice_model','speech'],['#chat-router-model','router_model','decision']]){
     const select=$(id);select.innerHTML=S.models.providers.filter(p=>p.installed&&p.capabilities.includes(role)).map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');select.value=profile[key];
   }
-  $('#chat-requests-enabled').checked=profile.enabled&&!chat.temporary;
+  $('#chat-requests-enabled').checked=profile.enabled;
   $('#chat-image-quality').value=profile.image_quality||'standard';
-  $('#chat-requests-enabled').disabled=chat.temporary;
+  $('#chat-requests-enabled').disabled=false;
   $('#chat-router-enabled').checked=profile.router_enabled===true;
   $('#chat-router-enabled').disabled=!providers.some(p=>p.installed&&p.capabilities.includes('decision'));
-  $('#chat-voice-enabled').checked=profile.voice_enabled===true&&!chat.temporary;$('#chat-voice-enabled').disabled=chat.temporary;
+  $('#chat-voice-enabled').checked=profile.voice_enabled===true;$('#chat-voice-enabled').disabled=false;
   $('#chat-voice-contact').value=profile.voice_contact||'';
   OpenGymChatVoice.populate(chatRequestSettings,profile.voice_contact);
 }

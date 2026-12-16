@@ -2,6 +2,8 @@
 
 Gemessen am 21.10.2026 auf AMD Ryzen 7 1700, 48 GB RAM, NVIDIA RTX 3060 12 GB und Windows. Alle vier Modelle sind installiert und bleiben erhalten. Ein Wechsel des Hilfsmodell-Standards entfernt keine Gewichte.
 
+Stand 26.10.2026: Der Katalog verwendet für LFM inzwischen Huihui-LFM2.5-1.2B-Instruct-abliterated (Q4_K_M). Die folgenden historischen LFM-Messungen beziehen sich auf das ursprüngliche LiquidAI-Modell (QAD-Q4_0). Ein erneuter Durchlauf des Skripts verwendet das jeweils aktuelle gepinnte Manifest.
+
 ## Ergebnis
 
 | Modell und Quantisierung | Gewichte | CPU Token/s | GPU Token/s | CPU-Prozess-RAM | Titel auf CPU |

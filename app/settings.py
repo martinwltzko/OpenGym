@@ -206,15 +206,22 @@ class Settings:
 
     def browse(self, value=""):
         path=(ROOT/str(value or "")).resolve()
-        if not path.is_relative_to(ROOT.resolve()) or not path.is_dir():
+        root=ROOT.resolve(); models=(ROOT/'models').resolve()
+        if path.is_relative_to(models):
+            logical=ROOT/'models'/path.relative_to(models)
+        elif path.is_relative_to(root):
+            logical=ROOT/path.relative_to(root)
+        else:
+            raise ValueError("Bitte einen Modellordner innerhalb von OpenWeights auswählen.")
+        if not path.is_dir():
             raise ValueError("Bitte einen Modellordner innerhalb von OpenWeights auswählen.")
         entries=[]
         for item in path.iterdir():
-            if item.is_symlink() or item.is_junction() or item.name.startswith("."): continue
+            if ((item.is_symlink() or item.is_junction()) and item != root/'models') or item.name.startswith("."): continue
             if item.is_dir() or item.suffix.lower()==".gguf":
-                entries.append({"name":item.name,"path":item.relative_to(ROOT).as_posix(),"directory":item.is_dir()})
-        return {"path":path.relative_to(ROOT).as_posix() if path!=ROOT else "",
-            "parent":path.parent.relative_to(ROOT).as_posix() if path!=ROOT else None,
+                entries.append({"name":item.name,"path":(logical/item.name).relative_to(ROOT).as_posix(),"directory":item.is_dir()})
+        return {"path":logical.relative_to(ROOT).as_posix() if logical!=ROOT else "",
+            "parent":logical.parent.relative_to(ROOT).as_posix() if logical!=ROOT else None,
             "entries":sorted(entries,key=lambda item:(not item["directory"],item["name"].lower()))[:300]}
 
     def tailscale(self, enabled):

@@ -57,8 +57,9 @@ Standard · 1024 px · 50 Schritte|Standard · 1024 px · 50 Schritte|Standard �
 Kompakt · 768 px · 50 Schritte|Kompakt · 768 px · 50 Schritte|Compact · 768 px · 50 steps
 Entwurf · 512 px · 20 Schritte|Entwurf · 512 px · 20 Schritte|Draft · 512 px · 20 steps
 Bildanfragen erlauben|Bildanfragen erlauben|Allow image requests
+Temporäre Medien fertig. Nur im Arbeitsspeicher verfügbar.|Temporäre Medien fertig. Nur im Arbeitsspeicher verfügbar.|Temporary media ready. Available only in memory.
 Anfragen speichern|Anfragen speichern|Save request settings
-Nur auf ausdrücklichen Bildwunsch. Pro Gespräch gespeichert; in temporären Chats deaktiviert.|Nur auf ausdrücklichen Bildwunsch. Pro Gespräch gespeichert; in temporären Chats deaktiviert.|Only for explicit image requests. Saved per conversation; disabled in temporary chats.
+Nur auf ausdrücklichen Bildwunsch. In temporären Chats bleiben Bilder und Sprachnachrichten nur im Arbeitsspeicher.|Nur auf ausdrücklichen Bildwunsch. In temporären Chats bleiben Bilder und Sprachnachrichten nur im Arbeitsspeicher.|Only for explicit image requests. Images and voice notes in temporary chats stay only in memory.
 Bild öffnen|Bild öffnen|Open image
 Bild eingereiht|Bild eingereiht|Image queued
 Bild wird erzeugt …|Bild wird erzeugt …|Generating image …

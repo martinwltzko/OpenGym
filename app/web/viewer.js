@@ -120,7 +120,7 @@
     image.src = url.href;
     const fileURL = new URL(url); fileURL.searchParams.set('download', 'true');
     download.href = fileURL.href;
-    edit.hidden = !picture.id || !picture.meta_url;
+    edit.hidden = picture.temporary || !picture.id || !picture.meta_url;
     const metaURL = picture.meta_url ? new URL(picture.meta_url, location.href) : null;
     meta.hidden = !metaURL || metaURL.origin !== location.origin;
     if (!meta.hidden) { metaURL.searchParams.set('download', 'true'); meta.href = metaURL.href; }

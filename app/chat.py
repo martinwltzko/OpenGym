@@ -40,6 +40,8 @@ class ChatService:
         self.deleting = set()
         self.on_reply = None
         self.requests = None
+        from app.temporary_media import TemporaryMedia
+        self.temporary_media = TemporaryMedia()
         deleted = self.store.deleted()
         for path in self.directory.glob("*.meta"):
             try:
@@ -165,7 +167,10 @@ class ChatService:
             wait_for_chat_jobs(worker)
             with self.jobs.lock,self.lock:
                 project=self.root.parents[1] if self.root==ROOT else self.root
-                ChatAssets(project,self.directory,'chat:'+conversation_id).delete(conversation,self.jobs,job_ids)
+                if conversation.get('temporary'):
+                    self.temporary_media.remove(conversation_id)
+                else:
+                    ChatAssets(project,self.directory,'chat:'+conversation_id).delete(conversation,self.jobs,job_ids)
                 result=self._delete_stopped(conversation_id)
                 if self.privacy:self.privacy.forget('chat:'+conversation_id)
                 return result

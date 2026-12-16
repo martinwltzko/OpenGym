@@ -10,10 +10,10 @@ MOVES={'MOSS/models/MOSS-Image-SFT':'models/MOSS','Qwen-Image/models':'models/Qw
 
 
 def migrate(root=PROJECT):
-    root=Path(root).resolve();changes=[]
+    root=Path(root).resolve();models=(root/'models').resolve();changes=[]
     for old,new in MOVES.items():
         source=(root/old).resolve();target=(root/new).resolve()
-        if not source.is_relative_to(root) or not target.is_relative_to(root):raise RuntimeError('Storage path escaped OpenWeights.')
+        if not source.is_relative_to(root) or not target.is_relative_to(models):raise RuntimeError('Storage path escaped OpenWeights.')
         if not source.is_dir():continue
         if not any(source.iterdir()):source.rmdir();continue
         if target.exists():raise RuntimeError('Both old and new model directories exist: '+old+' / '+new)
@@ -21,7 +21,7 @@ def migrate(root=PROJECT):
         source.rename(target)  # Same volume: no duplicate multi-GB copy or download.
         changes.append({'from':old,'to':new})
     for receipt in (root/'models').glob('**/opengym-manifest.json'):
-        if not receipt.resolve().is_relative_to(root/'models'):raise RuntimeError('Invalid model receipt path.')
+        if not receipt.resolve().is_relative_to(models):raise RuntimeError('Invalid model receipt path.')
         target=installation_manifest(receipt.parent,root)
         target.parent.mkdir(parents=True,exist_ok=True)
         receipt.replace(target)

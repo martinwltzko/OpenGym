@@ -1,16 +1,16 @@
 {
-  "repository": "bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF",
-  "revision": "4302599a9fecd0e250c3790d77a38f3bd791fdd4",
-  "model": "Rocinante-X-12B-v1",
-  "display_name": "Rocinante X · Kreativ · 12B",
+  "repository": "mradermacher/Rocinante-X-12B-v1-Heretic-Uncensored-GGUF",
+  "revision": "b78af3169a4938138031621e0efe50994ab1d62d",
+  "model": "Rocinante-X-12B-v1-Heretic-Uncensored",
+  "display_name": "Rocinante X · Heretic · 12B",
   "quantization": "Q5_K_M",
   "license": "Base: Apache-2.0; fine-tune license not specified",
-  "source": "https://huggingface.co/TheDrummer/Rocinante-X-12B-v1",
+  "source": "https://huggingface.co/DavidAU/Rocinante-X-12B-v1-Heretic-Uncensored",
   "receipt": "../../data/model-manifests/rocinante-ready.json",
   "files": [{
-    "name": "TheDrummer_Rocinante-X-12B-v1-Q5_K_M.gguf",
-    "destination": "../../models/Rocinante-X-12B/TheDrummer_Rocinante-X-12B-v1-Q5_K_M.gguf",
-    "size": 8727634592,
-    "sha256": "84a25f1d1c7eb00adf825702b57b8e0f57f32df0be6355e13fa7b03deebe98e2"
+    "name": "Rocinante-X-12B-v1-Heretic-Uncensored.Q5_K_M.gguf",
+    "destination": "../../models/Rocinante-X-12B/Rocinante-X-12B-v1-Heretic-Uncensored.Q5_K_M.gguf",
+    "size": 8727635776,
+    "sha256": "141a0cda7954315fbb9c87c652a075805d508e565a39f09c741f16d8d29acee6"
   }]
 }

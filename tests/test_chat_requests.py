@@ -52,9 +52,11 @@ class ChatRequests(unittest.TestCase):
             self.assertEqual(calls,['helper-2'])
             self.assertEqual(service.snapshot(first)['messages'][0]['requests'][0]['status'],'complete')
             temporary=service.new(True)['current']
-            with self.assertRaises(ValueError):tools.configure(temporary,{'enabled':True,'instruct_model':'helper','image_model':'picture'})
+            tools.configure(temporary,{'enabled':True,'instruct_model':'helper','image_model':'picture'})
             tools.after_reply(temporary,'Draw a key.',answer,job)
-            self.assertEqual(calls,['helper-2'])
+            self.assertEqual(calls,['helper-2','helper'])
+            deadline=time.monotonic()+3
+            while jobs.snapshot()['active'] and time.monotonic()<deadline:jobs.thread.join(.1)
             self.assertNotIn(temporary,service.store.load())
 
     def test_enabled_chat_tells_the_text_model_that_local_image_generation_exists(self):

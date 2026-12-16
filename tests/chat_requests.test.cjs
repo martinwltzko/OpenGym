@@ -53,3 +53,20 @@ test('voice permission and speaker are persisted before the next send',async()=>
   element('#chat-voice-enabled').checked=true;element('#chat-voice-contact').value='preset-Ryan';element('#chat-voice-model').value='tts';element('request-settings').change();
   await context.flush();assert.equal(S.state.chat.requests_profile.voice_enabled,true);assert.equal(S.state.chat.requests_profile.voice_contact,'preset-Ryan');
 });
+
+test('temporary chats can enable and save image and voice requests',async()=>{
+  const {context,element,S}=harness();
+  S.state.chat.temporary=true;
+  context.render(S.state.chat);
+  assert.equal(element('#chat-requests-enabled').disabled,false);
+  assert.equal(element('#chat-voice-enabled').disabled,false);
+  element('#chat-requests-enabled').checked=true;
+  element('#chat-voice-enabled').checked=true;
+  element('#chat-voice-contact').value='preset-Ryan';
+  element('request-settings').change();
+  await context.flush();context.render(S.state.chat);
+  assert.equal(element('#chat-requests-enabled').checked,true);
+  assert.equal(element('#chat-voice-enabled').checked,true);
+  assert.equal(S.state.chat.requests_profile.enabled,true);
+  assert.equal(S.state.chat.requests_profile.voice_enabled,true);
+});

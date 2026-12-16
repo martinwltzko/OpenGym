@@ -192,6 +192,8 @@ class StudioJobs:
         try:
             work(context)
             context.check()
+            if getattr(context,'temporary',False):
+                description='Temporäre Medien fertig. Nur im Arbeitsspeicher verfügbar.'
         except Exception as exc:
             if context.cancelled.is_set() or isinstance(exc, JobCancelled):
                 phase, description = "cancelled", "Request stopped. Ready for another request."

@@ -13,7 +13,7 @@ class ConversationRequests:
         self.chat,self.models=chat,models
         self.router=ChatRouter(models,prepare)
         self.tasks=ModelTasks(SimpleNamespace(id='chat',root=chat.directory.parent.parent,outputs=chat.directory,
-            media_prefix='/api/media/Qwen/',models=models,prepare=prepare))
+            media_prefix='/api/media/Qwen/',models=models,prepare=prepare,temporary_media=chat.temporary_media))
         for identity,conversation in chat.conversations.items():
             requests=[r for m in conversation['messages'] for r in m.get('requests',[]) if r.get('url')]
             if requests:self.tasks.group_images('chat:'+identity,conversation['title'],requests)
@@ -44,15 +44,13 @@ class ConversationRequests:
                 self.models.spec(role,profile[key])
                 if (profile['enabled'] or (key=='instruct_model' and profile['voice_enabled'])) and not self.models.engine(role,profile[key]).installed():
                     raise ValueError('Bitte zuerst die gewählten Modelle installieren.')
-            if (profile['enabled'] or profile['voice_enabled']) and conversation.get('temporary'):
-                raise ValueError('Bild- und Sprachanfragen benötigen ein gespeichertes Gespräch.')
             conversation['requests_profile']=profile;self.chat._changed(identity)
             return self.chat.snapshot(identity)
 
     def after_reply(self, identity, user, answer, job, routed_profile=None):
         with self.chat.lock:
             conversation=self.chat.conversations.get(identity)
-            if not conversation or conversation.get('temporary') or identity in self.chat.deleting:return
+            if not conversation or identity in self.chat.deleting:return
             profile=copy.deepcopy(routed_profile) if routed_profile is not None else self.profile(conversation)
         for enabled,planner in [(profile['enabled'],'plan_image'),(profile.get('voice_enabled'),'plan_voice')]:
             if not enabled:continue
@@ -84,9 +82,12 @@ class ConversationRequests:
                     if identity not in self.chat.conversations:return
                     item['status']='running';self.chat._changed(identity)
                 group=('chat:'+identity,self.chat.conversations[identity]['title'])
-                if voice:result=self.tasks.voice(profile['voice_model'],profile['voice_contact'],request,job,token,group=group)
+                temporary=bool(self.chat.conversations[identity].get('temporary'))
+                options={'temporary':True} if temporary else {}
+                if temporary:job.temporary=True
+                if voice:result=self.tasks.voice(profile['voice_model'],profile['voice_contact'],request,job,token,group=group,**options)
                 else:result=self.tasks.image(profile['image_model'],request['prompt'],job,token,
-                    group=group,quality=profile.get('image_quality','standard'))
+                    group=group,quality=profile.get('image_quality','standard'),**options)
                 with self.chat.lock:item.update(result,status='complete');self.chat._changed(identity)
             except Exception as error:
                 with self.chat.lock:
@@ -94,7 +95,8 @@ class ConversationRequests:
                     self.chat._changed(identity)
                 raise
         try:
-            result=self.chat.jobs.submit('Chat · Sprachnachricht' if voice else 'Chat · Bild','Geschützter Chat' if self.chat.privacy and self.chat.privacy.protected('chat:'+identity) else self.chat.conversations[identity]['title'],0,work,lambda:None,kind='audio' if voice else 'image',on_cancel=cancelled)
+            title='[Temporärer Chat]' if self.chat.conversations[identity].get('temporary') else 'Geschützter Chat' if self.chat.privacy and self.chat.privacy.protected('chat:'+identity) else self.chat.conversations[identity]['title']
+            result=self.chat.jobs.submit('Chat · Sprachnachricht' if voice else 'Chat · Bild',title,0,work,lambda:None,kind='audio' if voice else 'image',on_cancel=cancelled)
             with self.chat.lock:item['job_id']=result.get('submission',result)['id'];self.chat._changed(identity)
             if self.chat.privacy:self.chat.privacy.register_job(item['job_id'],'chat:'+identity)
         except Exception as error:

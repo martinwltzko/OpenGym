@@ -1,15 +1,13 @@
 """Curated local weights. A catalog click installs; it never changes app selections."""
 CATALOG = [
-    {"id":"deepseek-colibri","label":"DeepSeek V4 Flash · Colibri","kind":"colibri-external","size_gb":166.9,"roles":["chat"],
-     "external":True,"note":"Vorhandenen lokalen Safetensors-Ordner verknüpfen. Kein automatischer Download oder Umbau der Gewichte."},
     {"id":"laya-colibri","label":"Laya · Colibri","kind":"colibri-laya","size_gb":0.85,"roles":["decision"],
      "note":"Englisches Entscheidungsmodell. Testet lokale Optionen, schreibt keine Chatantworten."},
     {"id":"moss-sft","label":"MOSS SFT","kind":"moss","size_gb":27.2,"roles":["text_to_image"]},
     {"id":"qwen-image","label":"Qwen Image 2.1","kind":"qwen-image","size_gb":17.3,"roles":["image_edit"]},
     {"id":"qwen-chat","label":"Qwen3.8 27B · Abliterated Q4","kind":"llm","size_gb":17.4,"roles":["chat"]},
-    {"id":"rocinante-chat","label":"Rocinante X · Kreativ · 12B","kind":"curated-llm","size_gb":8.73,"roles":["chat"],
+    {"id":"rocinante-chat","label":"Rocinante X · Heretic · 12B","kind":"curated-llm","size_gb":8.73,"roles":["chat"],
      "note":"Für Geschichten und Rollenspiel. Q5_K_M; wird erst beim Senden geladen."},
-    {"id":"lfm-fast","label":"LFM2.5 · Schnell · 1.2B","kind":"fast-llm","size_gb":0.70,"roles":["chat","orchestration"],
+    {"id":"lfm-fast","label":"LFM2.5 · Abliterated · 1.2B","kind":"fast-llm","size_gb":0.73,"roles":["chat","orchestration"],
      "note":"Dauerhaft im CPU-RAM für Chat-Titel; GPU für kurze Antworten. Wissensstand: Mitte 2024."},
     {"id":"ministral-fast","label":"Ministral 3 · 3B","kind":"fast-llm","manifest":"ministral-manifest.json","size_gb":2.15,"roles":["chat","orchestration"]},
     {"id":"gemma-fast","label":"Gemma 4 · E2B","kind":"fast-llm","manifest":"gemma-manifest.json","size_gb":3.35,"roles":["chat","orchestration"]},

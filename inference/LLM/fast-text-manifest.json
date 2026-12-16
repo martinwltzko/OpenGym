@@ -1,16 +1,18 @@
 {
-  "repository": "LiquidAI/LFM2.5-1.2B-Instruct-GGUF",
-  "revision": "8ed288026e23958ad9dfa92d53ed773a8eee7125",
-  "model": "LFM2.5-1.2B-Instruct",
-  "display_name": "LFM2.5 · Schnell",
-  "quantization": "QAD-Q4_0",
+  "repository": "mradermacher/Huihui-LFM2.5-1.2B-Instruct-abliterated-GGUF",
+  "revision": "7f2f76e3de27f8cf9ec3ad2efe4dc68dd6c05265",
+  "model": "Huihui-LFM2.5-1.2B-Instruct-abliterated",
+  "display_name": "LFM2.5 · Abliterated · Schnell",
+  "quantization": "Q4_K_M",
   "license": "LFM Open License 1.0",
+  "license_url": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct/resolve/0f604ada3f766f9f257460c4c9f0b5d6f69d431b/LICENSE",
+  "source": "https://huggingface.co/huihui-ai/Huihui-LFM2.5-1.2B-Instruct-abliterated",
   "knowledge_cutoff": "2024-06",
   "receipt": "../../data/model-manifests/lfm-fast-ready.json",
   "files": [{
-    "name": "LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf",
-    "destination": "../../models/LFM2.5/LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf",
-    "size": 695755488,
-    "sha256": "bb741ebb106d543e9de114b843a3d3d73d51c74b5801e69da2abde821a0cb3e1"
+    "name": "Huihui-LFM2.5-1.2B-Instruct-abliterated.Q4_K_M.gguf",
+    "destination": "../../models/LFM2.5/Huihui-LFM2.5-1.2B-Instruct-abliterated.Q4_K_M.gguf",
+    "size": 730896000,
+    "sha256": "11731cb404b6267b63dac25710379425e2c1f42b41d0f24b7002fa6f5175530a"
   }]
 }

@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 
 class VoiceEngine:
     supports_private_voice = True
+    supports_temporary_voice = True
     def __init__(self, model_paths=None):
         self.model_paths = {key: str((ROOT.parents[1] / value).resolve()) for key, value in (model_paths or {}).items()}
         self.process = self.job = None
@@ -34,7 +35,7 @@ class VoiceEngine:
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / (request["id"] + ".json")
         from app.privacy import get_vault
-        owner=request.get('owner');private=bool(owner and get_vault(ROOT.parents[1]).protected(owner['scope']))
+        owner=request.get('owner');private=bool(request.get('temporary') is True or (owner and get_vault(ROOT.parents[1]).protected(owner['scope'])))
         encoded=json.dumps(request,ensure_ascii=False)
         if not private:path.write_text(encoded,encoding='utf-8')
         env = os.environ.copy()

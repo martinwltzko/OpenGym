@@ -551,6 +551,18 @@ def router(studio):
         return invoke(lambda: studio.chat.send(data.get("message", ""), data.get("conversation"),
                                                data.get("max_tokens", 1024), data.get("temperature", .7), model=data.get("model")))
 
+    @api.get('/chat/temporary-media/{identity}/{name}')
+    def temporary_chat_media(identity: str, name: str, download: bool = False):
+        with studio.chat.lock:
+            conversation=studio.chat.conversations.get(identity)
+            if not conversation or not conversation.get('temporary'):
+                raise HTTPException(404, 'Temporary media unavailable')
+            try:raw,mime=studio.chat.temporary_media.get(identity,name)
+            except KeyError:raise HTTPException(404, 'Temporary media unavailable') from None
+        headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}
+        if download:headers['Content-Disposition']='attachment; filename="'+name+'"'
+        return Response(content=raw,media_type=mime,headers=headers)
+
     @api.post("/chat/requests")
     def chat_requests(data: dict = Body(...)):
         return invoke(lambda: studio.chat.requests.configure(data.get('conversation'),data))
