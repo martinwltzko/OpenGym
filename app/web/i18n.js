@@ -425,6 +425,10 @@ Qwen Image 2.1 · unzensiert|Qwen Image 2.1 · unzensiert|Qwen Image 2.1 · unce
 Teilt Textencoder und VAE mit Qwen Image 2.1; sind sie schon da, werden nur 7,3 GB geladen.|Teilt Textencoder und VAE mit Qwen Image 2.1; sind sie schon da, werden nur 7,3 GB geladen.|Shares the text encoder and VAE with Qwen Image 2.1; if those are present, only 7.3 GB are downloaded.
 Bitte zuerst unzensierte Modelle in den Einstellungen einschalten.|Bitte zuerst unzensierte Modelle in den Einstellungen einschalten.|Turn on uncensored models in the settings first.
 Dieses Modell ist ausgeschaltet. Unter Einstellungen → Modelle lassen sich unzensierte Modelle nach einem Sicherheitshinweis einschalten.|Dieses Modell ist ausgeschaltet. Unter Einstellungen → Modelle lassen sich unzensierte Modelle nach einem Sicherheitshinweis einschalten.|This model is switched off. Uncensored models can be turned on under Settings → Models after a safety notice.
+Für Geschichten und Rollenspiel. Q5_K_M; wird erst beim Senden geladen.|Für Geschichten und Rollenspiel. Q5_K_M; wird erst beim Senden geladen.|For stories and roleplay. Q5_K_M; loaded only when you send a message.
+Größer; auf dieser Windows/GPU-Kombination noch nicht geprüft.|Größer; auf dieser Windows/GPU-Kombination noch nicht geprüft.|Larger; not yet checked on this Windows/GPU combination.
+LFM2.5 · Schnell|LFM2.5 · Schnell|LFM2.5 · Fast
+LFM2.5 · Schnell · 1.2B|LFM2.5 · Schnell · 1.2B|LFM2.5 · Fast · 1.2B
 Qwen3.8 · unzensiert|Qwen3.8 · unzensiert|Qwen3.8 · uncensored
 LFM2.5 · unzensiert|LFM2.5 · unzensiert|LFM2.5 · uncensored
 Qwen3.8 27B · unzensiert|Qwen3.8 27B · unzensiert|Qwen3.8 27B · uncensored
@@ -638,7 +642,7 @@ VRAM full · retrying with low memory|VRAM voll · neuer Versuch mit weniger Spe
         [/^„(.*)“ wird aufgelöst\. Alle Bilder bleiben erhalten und erscheinen wieder einzeln in der Gesamtansicht\.$/, m => en ? `“${m[1]}” will be dissolved. All images are kept and shown individually in Spaces.` : key],
         [/^„(.*)“ und der Coding-Verlauf werden aus OpenGym entfernt\.$/, m => en ? `“${m[1]}” and its coding history will be removed from OpenGym.` : key],
         [/^(.+) · Auf deinem PC erstellt$/, m => en ? `${translate(m[1], 'en', true)} · Created on your PC` : key],
-        [/^(.+) \u00b7 nicht installiert$/, m => en ? `${m[1]} · not installed` : key],
+        [/^(.+) \u00b7 nicht installiert$/, m => en ? `${translate(m[1], 'en')} · not installed` : key],
         [/^Image (\d+)\/(\d+) · (.+)$/, m => en ? `Image ${m[1]}/${m[2]} · ${translate(m[3], 'en', true)}` : `Bild ${m[1]}/${m[2]} · ${translate(m[3], 'de', true)}`],
       ];
       for (const [pattern, format] of patterns) {
@@ -671,9 +675,9 @@ VRAM full · retrying with low memory|VRAM voll · neuer Versuch mit weniger Spe
     '#gallery-group-name','.group-caption strong','.audio-folder-open strong',
     '#batch-source-name','#batch-history strong','#batch-previous option',
     '#batch-variables label','#batch-actors label:first-child',
-    '.settings-model-row strong','.settings-catalog-card>strong','.settings-plugin strong',
+    '.settings-model-row strong','.settings-plugin strong',
     '.plugin-app>strong','.plugin-app>span:last-child',
-    '[data-app-model] option','[data-default-role] option','#audio-model option','#batch-model option','#local-model-template option',
+    '#batch-model option','#local-model-template option',
     '#voice-speaker option','#voice-profile option:not([value=""])','#voice-save-target option:not([value=""])',
     '.settings-url','#settings-tailscale-status a',
   ].join(',');
@@ -681,7 +685,7 @@ VRAM full · retrying with low memory|VRAM voll · neuer Versuch mit weniger Spe
     'time','#page-title','.studio-status-title','.studio-status-detail','.resource-heading',
     '#activity-label','#chat-model-label','#chat-detail','.voice-row-title>span',
     '.profile-config dd','.queue-preview-caption','.settings-help','.settings-model-row small',
-    '.settings-catalog-card p','#settings-install-queue','#delete-chat-description',
+    '.settings-catalog-card p','[data-default-role] option','#settings-install-queue','#delete-chat-description',
     '#delete-project-description','#gallery-action-description','#batch-plan','#batch-source-counts',
     '.audio-folder-open small','.audio-clip-heading small','.group-caption>span','#toast','.parameter-range-title small','.post-identity span',
   ].join(',');
