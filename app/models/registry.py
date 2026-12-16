@@ -21,6 +21,7 @@ class ModelRegistry:
             shutil.copyfile(ROOT / "config" / "models.default.json", self.path)
         self.lock = threading.RLock()
         self.engines = {}
+        self.optional = json.loads((ROOT / "config/models.optional.json").read_text(encoding="utf-8"))["providers"]
         self.config = json.loads(self.path.read_text(encoding="utf-8"))
         if path is None:
             baseline = json.loads((ROOT / "config/models.default.json").read_text(encoding="utf-8"))
@@ -55,6 +56,8 @@ class ModelRegistry:
     def spec(self, role=None, identity=None):
         with self.lock:
             identity = identity or self.config["defaults"][role]
+            if identity in self.optional and identity not in self.config["providers"]:
+                raise ValueError("Dieses Modell ist ausgeschaltet. Unter Einstellungen → Modelle lassen sich unzensierte Modelle nach einem Sicherheitshinweis einschalten.")
             spec = copy.deepcopy(self.config["providers"][identity])
             if role and role not in spec["capabilities"]:
                 raise ValueError("Dieses Modell unterstützt den gewählten Modus nicht.")
@@ -118,18 +121,19 @@ class ModelRegistry:
             self.config = candidate
         return self.snapshot()
 
-    def offer(self, specs, enabled):
-        """Add opt-in providers, or drop those that were never installed."""
+    def offer_optional(self, enabled):
+        """Add or drop the opt-in providers; without them no feature can reach these models."""
         with self.lock:
             candidate = copy.deepcopy(self.config)
-            for identity, spec in specs.items():
-                known = identity in candidate["providers"]
-                if enabled and not known:
-                    candidate["providers"][identity] = copy.deepcopy(spec)
-                elif (known and not enabled and identity not in candidate["defaults"].values()
-                        and not self.engine(identity=identity).installed()):
-                    candidate["providers"].pop(identity)
+            for identity, spec in self.optional.items():
+                if enabled:
+                    candidate["providers"].setdefault(identity, copy.deepcopy(spec))
+                elif candidate["providers"].pop(identity, None) and identity in self.engines:
                     self.engines.pop(identity).unload()
+            standard = json.loads((ROOT / "config/models.default.json").read_text(encoding="utf-8"))["defaults"]
+            for role, identity in candidate["defaults"].items():
+                if identity not in candidate["providers"]:
+                    candidate["defaults"][role] = standard[role]
             self._validate(candidate)
             temporary = self.path.with_suffix(".tmp")
             temporary.write_text(json.dumps(candidate, ensure_ascii=False, indent=2), encoding="utf-8")

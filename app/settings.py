@@ -65,7 +65,7 @@ class Settings:
         with self.lock:
             return {"local_only":True,"models":models,"credentials":self.credentials.public(),
                 "catalog":[dict(item,installed=by_id.get(item["id"],{}).get("installed",False)) for item in CATALOG
-                    if not item.get("opt_in") or self.uncensored or by_id.get(item["id"],{}).get("installed")],
+                    if not item.get("opt_in") or self.uncensored],
                 "uncensored":self.uncensored,
                 "install_queue":copy.deepcopy(self.queue),"tailscale":tailscale,
                 "orchestration":self.studio.orchestration.snapshot() if hasattr(self.studio,'orchestration') else None,
@@ -77,13 +77,12 @@ class Settings:
         return bool(self.preferences.get("uncensored"))
 
     def show_uncensored(self, enabled, accepted=False):
-        """Offer the opt-in models. Installed ones stay usable when they are hidden again."""
+        """Switch the opt-in models on or off for the whole studio. Downloaded weights stay on disk."""
         if enabled and not accepted:raise ValueError("Bitte zuerst den Sicherheitshinweis bestätigen.")
-        optional=json.loads((ROOT/"config/models.optional.json").read_text(encoding="utf-8"))["providers"]
         with self.lock:
-            if not enabled and any(q["model"] in optional and q["status"] in ("queued","waiting","running") for q in self.queue):
+            if not enabled and any(q["model"] in self.studio.models.optional and q["status"] in ("queued","waiting","running") for q in self.queue):
                 raise ValueError("Bitte zuerst die laufende Installation abwarten.")
-            self.studio.models.offer(optional,enabled)
+            self.studio.models.offer_optional(enabled)
             self.preferences["uncensored"]=bool(enabled)
             self._save_preferences()
         return self.snapshot()
@@ -92,7 +91,7 @@ class Settings:
         item=next((entry for entry in CATALOG if entry["id"]==identity),None)
         if identity=='colibri-runtime':item={'id':identity,'kind':'colibri-runtime'}
         if not item: raise ValueError("Modell ist nicht im lokalen Katalog.")
-        if item.get("opt_in") and not self.uncensored:raise ValueError("Bitte zuerst unzensierte Modelle in den Einstellungen einblenden.")
+        if item.get("opt_in") and not self.uncensored:raise ValueError("Bitte zuerst unzensierte Modelle in den Einstellungen einschalten.")
         if item.get('external'):raise ValueError('Bitte den vorhandenen lokalen Modellordner verknüpfen. DeepSeek wird nicht erneut heruntergeladen.')
         if item.get("gated") and not self.credentials.has("huggingface"):
             raise ValueError("Bitte unter Zugänge den Hugging-Face-Token hinterlegen und die Modellbedingungen selbst akzeptieren.")

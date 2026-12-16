@@ -164,6 +164,7 @@ class Residency(unittest.TestCase):
             (root/'data').mkdir(); (root/'config').mkdir()
             (root/'data/models.json').write_text(json.dumps(existing))
             (root/'config/models.default.json').write_text(json.dumps(config))
+            (root/'config/models.optional.json').write_text('{"providers":{}}')
             with patch('app.models.registry.ROOT',root):
                 registry = ModelRegistry()
             self.assertEqual(registry.config['defaults']['orchestration'],'lfm-fast')

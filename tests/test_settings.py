@@ -42,19 +42,24 @@ class LocalSettings(unittest.TestCase):
         source=Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);(root/'config').mkdir()
-            (root/'config/models.optional.json').write_bytes((source/'config/models.optional.json').read_bytes())
             (root/'models.json').write_bytes((source/'config/models.default.json').read_bytes())
             models=ModelRegistry(root/'models.json')
             with patch('app.settings.ROOT',root), patch('app.settings.threading.Thread.start'):
                 settings=Settings(SimpleNamespace(models=models))
                 hidden={item['id'] for item in settings.snapshot()['catalog']}
                 self.assertNotIn('rocinante-chat',hidden)
-                with self.assertRaisesRegex(ValueError,'einblenden'): settings.install('rocinante-chat')
+                with self.assertRaisesRegex(ValueError,'einschalten'): settings.install('rocinante-chat')
                 with self.assertRaisesRegex(ValueError,'Sicherheitshinweis'): settings.show_uncensored(True)
                 defaults=dict(models.config['defaults'])
                 shown={item['id'] for item in settings.show_uncensored(True,accepted=True)['catalog']}
                 self.assertEqual(shown-hidden,{'qwen-uncensored','rocinante-chat','lfm-uncensored','qwen-image-uncensored'})
                 self.assertEqual(models.config['defaults'],defaults)
                 self.assertTrue(shown-hidden<=set(models.config['providers']))
-                settings.show_uncensored(False)
-                self.assertFalse((shown-hidden)&set(models.config['providers']))
+                # A chosen or stored opt-in model is refused everywhere once the switch is off.
+                models.select('image_edit','qwen-image-uncensored')
+                self.assertEqual(models.spec('chat','rocinante-chat')['id'],'rocinante-chat')
+                after={item['id'] for item in settings.show_uncensored(False)['catalog']}
+                self.assertEqual(after,hidden)
+                self.assertEqual(models.config['defaults'],defaults)
+                for role,identity in [('chat','rocinante-chat'),('chat','qwen-uncensored'),('image_edit','qwen-image-uncensored'),('orchestration','lfm-uncensored')]:
+                    with self.assertRaisesRegex(ValueError,'ausgeschaltet'):models.engine(role,identity)
