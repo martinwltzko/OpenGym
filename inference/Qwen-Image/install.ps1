@@ -1,3 +1,4 @@
+param([switch]$Uncensored)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'environment.ps1')
 Start-Transcript -Path (Join-Path $QwenRoot 'logs\install.log') -Append | Out-Null
@@ -33,7 +34,8 @@ try {
     $env:ALL_PROXY = $env:HTTPS_PROXY
     $env:NO_PROXY = '127.0.0.1,localhost'
     $env:HF_HUB_DISABLE_XET = '1'
-    & $QwenPython -s -u (Join-Path $QwenRoot 'download_models.py')
+    $QwenArgs = @(if ($Uncensored) { '--uncensored' })
+    & $QwenPython -s -u (Join-Path $QwenRoot 'download_models.py') @QwenArgs
     if ($LASTEXITCODE -ne 0) { throw 'Model download failed; resume from Settings > Models.' }
     if (Test-Path -LiteralPath (Join-Path $QwenRoot 'requirements.lock.txt')) {
         & $QwenUv pip install --python $QwenPython --break-system-packages --link-mode copy -r (Join-Path $QwenRoot 'requirements.lock.txt')
@@ -45,7 +47,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Package installation failed.' }
     & $QwenUv pip check --python $QwenPython
     if ($LASTEXITCODE -ne 0) { throw 'The installed packages have incompatible dependencies.' }
-    & $QwenPython -s -u (Join-Path $QwenRoot 'diagnose.py')
+    & $QwenPython -s -u (Join-Path $QwenRoot 'diagnose.py') @QwenArgs
     if ($LASTEXITCODE -ne 0) { throw 'The installation check failed. See logs/install.log.' }
     Write-Output 'Installation complete. Start Qwen Image.bat opens the image editor.'
 } finally {

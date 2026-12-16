@@ -1,0 +1,18 @@
+{
+  "repository": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+  "revision": "1c69098e9c32db6dc06fc48f1d6cc75ad07da89e",
+  "model": "Huihui-Qwen3.8-27B-abliterated",
+  "display_name": "Qwen3.8 · unzensiert",
+  "quantization": "UD-Q4_K_XL",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+  "receipt": "../../data/model-manifests/qwen-uncensored-ready.json",
+  "files": [
+    {
+      "name": "Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
+      "sha256": "ebbc66b45cf36bf47dc052d560337ff047a8b4eef851c8919d83d623703b6aa4",
+      "destination": "../../models/Qwen/Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
+      "size": 17378626464
+    }
+  ]
+}

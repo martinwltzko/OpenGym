@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT.parents[1]))
 from app.output_store import publish_image
 OUTPUT_DIR = ROOT.parents[1] / "outputs" / "Qwen-Image"
 ENGINE_OUTPUT_DIR = ROOT / "cache" / "comfy-output"
-DIT = "qwen-image-2.1-UC-int8_convrot.safetensors"
+DIT = "qwen_image_2.1_int8_convrot.safetensors"
 ENCODER = "qwen3vl_8b_int8_convrot.safetensors"
 VAE = "qwen_image_2.1_vae_bf16.safetensors"
 SIZES = {"Preview · 768": 768, "Standard · 1024": 1024, "Detailed · 1280": 1280, "Large · 1536": 1536}
@@ -273,12 +273,12 @@ class Editor:
             if not source.is_relative_to(ENGINE_OUTPUT_DIR.resolve()):
                 raise RuntimeError("Invalid output path returned by the engine.")
             with Image.open(source) as output:
-                metadata = {"model": "Qwen-Image-2.1", "weights": DIT, "prompt": prompt.strip(),
+                metadata = {"model": "Qwen-Image-2.1", "weights": (self.model_files or {}).get("dit", DIT), "prompt": prompt.strip(),
                             "seed": int(seed), "steps": int(steps), "resolution": int(resolution),
                             "width": output.width, "height": output.height, "references": inputs,
                             "seconds": round(time.monotonic() - started, 1), "cfg": 1.0,
                             "sampler": "euler", "scheduler": "simple", "prompt_id": prompt_id}
-                if (ROOT / "model-manifest.json").is_file():
+                if not self.model_files and (ROOT / "model-manifest.json").is_file():
                     manifest = json.loads((ROOT / "model-manifest.json").read_text(encoding="utf-8"))
                     metadata.update(repo=manifest["repo"], revision=manifest["revision"], engine_commit=manifest["engine_commit"])
             destination, sidecar = publish_image(source, "Qwen-Image", metadata, workflow)

@@ -28,7 +28,7 @@
       "settings": {}
     },
     "qwen-chat": {
-      "label": "Qwen3.8 · uncensored",
+      "label": "Qwen3.8 · 27B",
       "adapter": "app.models.adapters:llama_cpp",
       "capabilities": [
         "chat"
@@ -91,7 +91,7 @@
       }
     },
     "lfm-fast": {
-      "label": "LFM2.5 · Abliterated · Schnell",
+      "label": "LFM2.5 · Schnell",
       "adapter": "app.models.adapters:resident_text",
       "capabilities": [
         "chat",
@@ -161,8 +161,8 @@
         "threads": 4
       }
     },
-    "rocinante-chat": {
-      "label": "Rocinante X · Heretic · 12B",
+    "nemo-chat": {
+      "label": "Mistral Nemo · 12B",
       "adapter": "app.models.adapters:llama_cpp",
       "capabilities": [
         "chat"
@@ -171,13 +171,13 @@
         "dms"
       ],
       "settings": {
-        "manifest_path": "inference/LLM/rocinante-manifest.json",
+        "manifest_path": "inference/LLM/nemo-manifest.json",
         "settings": {
           "context_size": 8192,
           "gpu_layers": "auto",
           "threads": 8,
           "port": 8195,
-          "chat_template_file": "inference/LLM/templates/rocinante.jinja",
+          "chat_template_file": "inference/LLM/templates/nemo.jinja",
           "supports_coding": false,
           "sampling": {
             "top_k": 40,

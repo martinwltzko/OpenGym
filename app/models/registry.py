@@ -26,7 +26,7 @@ class ModelRegistry:
             baseline = json.loads((ROOT / "config/models.default.json").read_text(encoding="utf-8"))
             changed = False
             for key, value in baseline['providers'].items():
-                if (value.get('adapter') in ('app.models.adapters:resident_text','app.models.adapters:colibri') or key == 'rocinante-chat') and key not in self.config['providers']:
+                if (value.get('adapter') in ('app.models.adapters:resident_text','app.models.adapters:colibri') or key == 'nemo-chat') and key not in self.config['providers']:
                     self.config['providers'][key] = value
                     changed = True
             identity = baseline["defaults"].get("orchestration")
@@ -117,6 +117,24 @@ class ModelRegistry:
             temporary.replace(self.path)
             self.config = candidate
         return self.snapshot()
+
+    def offer(self, specs, enabled):
+        """Add opt-in providers, or drop those that were never installed."""
+        with self.lock:
+            candidate = copy.deepcopy(self.config)
+            for identity, spec in specs.items():
+                known = identity in candidate["providers"]
+                if enabled and not known:
+                    candidate["providers"][identity] = copy.deepcopy(spec)
+                elif (known and not enabled and identity not in candidate["defaults"].values()
+                        and not self.engine(identity=identity).installed()):
+                    candidate["providers"].pop(identity)
+                    self.engines.pop(identity).unload()
+            self._validate(candidate)
+            temporary = self.path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(candidate, ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary.replace(self.path)
+            self.config = candidate
 
     def remove(self, identity):
         with self.lock:

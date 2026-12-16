@@ -1,13 +1,13 @@
 {
-  "repo": "abenzerps/Qwen-Image-2.1-Uncensored-Quantized",
-  "revision": "7959e658915f52274897fb573ffeda49de8dc16b",
+  "repo": "Comfy-Org/Qwen-Image-2.1",
+  "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
   "engine_commit": "3b4c0b0e457cf0a51cf3038e0a6750d8f96ce251",
   "files": [
     {
-      "source": "qwen-image-2.1-UC-int8_convrot.safetensors",
-      "path": "diffusion_models/qwen-image-2.1-UC-int8_convrot.safetensors",
-      "bytes": 7256796840,
-      "sha256": "5bc5a6c007eff1e0d4004344a24c4af966b9d2c83d142e613b0d456ccceb19ae"
+      "source": "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+      "path": "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+      "bytes": 7256783064,
+      "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d"
     },
     {
       "source": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",

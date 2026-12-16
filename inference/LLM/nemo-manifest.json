@@ -1,0 +1,19 @@
+{
+  "repository": "bartowski/Mistral-Nemo-Instruct-2407-GGUF",
+  "revision": "a2dd64a0a76ea1bdb2bb6ab6fa5496b003c7c908",
+  "model": "Mistral-Nemo-Instruct-2407",
+  "display_name": "Mistral Nemo · 12B",
+  "quantization": "Q5_K_M",
+  "license": "Apache-2.0",
+  "license_url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+  "source": "https://huggingface.co/mistralai/Mistral-Nemo-Instruct-2407",
+  "receipt": "../../data/model-manifests/nemo-ready.json",
+  "files": [
+    {
+      "name": "Mistral-Nemo-Instruct-2407-Q5_K_M.gguf",
+      "destination": "../../models/Mistral-Nemo/Mistral-Nemo-Instruct-2407-Q5_K_M.gguf",
+      "size": 8727635072,
+      "sha256": "f2118506b57d31403cba021b476ceb95600cc278fbc2feeaaf884b6e64fa6ee5"
+    }
+  ]
+}

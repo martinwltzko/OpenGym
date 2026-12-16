@@ -24,6 +24,7 @@ class Models:
             {'id':'quality','label':'Quality','installed':True,'capabilities':['chat']},
             {'id':'missing','label':'Missing','installed':False,'capabilities':['chat']},
             {'id':'image','label':'Picture','installed':True,'capabilities':['text_to_image']},
+            {'id':'qwen-image','label':'Edit','installed':True,'capabilities':['image_edit']},
             {'id':'tts','label':'Qwen TTS','installed':True,'capabilities':['speech']},
             {'id':'laya-colibri','label':'Laya','installed':True,'capabilities':['decision']}]
         self.engines={r['id']:Engine(r['id']) for r in self.rows}

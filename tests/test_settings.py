@@ -36,3 +36,25 @@ class LocalSettings(unittest.TestCase):
                 (root/'models/example.gguf').write_bytes(b'GGUF')
                 self.assertEqual(settings.browse('models')['entries'][0]['path'],'models/example.gguf')
                 with self.assertRaises(ValueError): settings.browse('..')
+
+    def test_uncensored_models_are_opt_in(self):
+        from app.models.registry import ModelRegistry
+        source=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'config').mkdir()
+            (root/'config/models.optional.json').write_bytes((source/'config/models.optional.json').read_bytes())
+            (root/'models.json').write_bytes((source/'config/models.default.json').read_bytes())
+            models=ModelRegistry(root/'models.json')
+            with patch('app.settings.ROOT',root), patch('app.settings.threading.Thread.start'):
+                settings=Settings(SimpleNamespace(models=models))
+                hidden={item['id'] for item in settings.snapshot()['catalog']}
+                self.assertNotIn('rocinante-chat',hidden)
+                with self.assertRaisesRegex(ValueError,'einblenden'): settings.install('rocinante-chat')
+                with self.assertRaisesRegex(ValueError,'Sicherheitshinweis'): settings.show_uncensored(True)
+                defaults=dict(models.config['defaults'])
+                shown={item['id'] for item in settings.show_uncensored(True,accepted=True)['catalog']}
+                self.assertEqual(shown-hidden,{'qwen-uncensored','rocinante-chat','lfm-uncensored','qwen-image-uncensored'})
+                self.assertEqual(models.config['defaults'],defaults)
+                self.assertTrue(shown-hidden<=set(models.config['providers']))
+                settings.show_uncensored(False)
+                self.assertFalse((shown-hidden)&set(models.config['providers']))

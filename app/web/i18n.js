@@ -417,6 +417,20 @@ Read-Token|Read-Token|Read token
 Token speichern|Token speichern|Save token
 Mit deinem Windows-Benutzer verschlüsselt. Der gespeicherte Token wird nicht angezeigt.|Mit deinem Windows-Benutzer verschlüsselt. Der gespeicherte Token wird nicht angezeigt.|Encrypted for your Windows account. The stored token is never displayed.
 Hugging-Face-Token verwalten ↗|Hugging-Face-Token verwalten ↗|Manage Hugging Face tokens ↗
+Unzensierte Modelle anzeigen|Unzensierte Modelle anzeigen|Show uncensored models
+Standardmäßig aus. Vor dem Einschalten erscheint ein Sicherheitshinweis.|Standardmäßig aus. Vor dem Einschalten erscheint ein Sicherheitshinweis.|Off by default. A safety notice appears before they are turned on.
+Unzensierte Modelle anzeigen?|Unzensierte Modelle anzeigen?|Show uncensored models?
+Diese Modelle lehnen kaum eine Anfrage ab, und OpenGym filtert ihre Ausgaben nicht. Tabu sind vor allem sexualisierte oder entwürdigende Bilder echter Personen ohne deren Einwilligung, jede sexualisierte Darstellung Minderjähriger, Täuschung und Belästigung. Vieles davon ist strafbar. Für Eingaben, Ergebnisse und deren Weitergabe bist du selbst verantwortlich.|Diese Modelle lehnen kaum eine Anfrage ab, und OpenGym filtert ihre Ausgaben nicht. Tabu sind vor allem sexualisierte oder entwürdigende Bilder echter Personen ohne deren Einwilligung, jede sexualisierte Darstellung Minderjähriger, Täuschung und Belästigung. Vieles davon ist strafbar. Für Eingaben, Ergebnisse und deren Weitergabe bist du selbst verantwortlich.|These models rarely refuse a request, and OpenGym does not filter their output. Off limits in particular: sexualised or degrading images of real people without their consent, any sexualised depiction of minors, deception and harassment. Much of this is a criminal offence. You are responsible for what you enter, create and share.
+Verstanden, anzeigen|Verstanden, anzeigen|Understood, show them
+Bitte zuerst den Sicherheitshinweis bestätigen.|Bitte zuerst den Sicherheitshinweis bestätigen.|Please confirm the safety notice first.
+Qwen Image · unzensiert|Qwen Image · unzensiert|Qwen Image · uncensored
+Qwen Image 2.1 · unzensiert|Qwen Image 2.1 · unzensiert|Qwen Image 2.1 · uncensored
+Teilt Textencoder und VAE mit Qwen Image 2.1; sind sie schon da, werden nur 7,3 GB geladen.|Teilt Textencoder und VAE mit Qwen Image 2.1; sind sie schon da, werden nur 7,3 GB geladen.|Shares the text encoder and VAE with Qwen Image 2.1; if those are present, only 7.3 GB are downloaded.
+Bitte zuerst unzensierte Modelle in den Einstellungen einblenden.|Bitte zuerst unzensierte Modelle in den Einstellungen einblenden.|Turn on uncensored models in the settings first.
+Qwen3.8 · unzensiert|Qwen3.8 · unzensiert|Qwen3.8 · uncensored
+LFM2.5 · unzensiert|LFM2.5 · unzensiert|LFM2.5 · uncensored
+Qwen3.8 27B · unzensiert|Qwen3.8 27B · unzensiert|Qwen3.8 27B · uncensored
+LFM2.5 · unzensiert · 1.2B|LFM2.5 · unzensiert · 1.2B|LFM2.5 · uncensored · 1.2B
 Auf diesem PC|Auf diesem PC|On this PC
 Zugang vom Handy über dein Tailnet. Auf neuen Installationen zunächst ausgeschaltet.|Zugang vom Handy über dein Tailnet. Auf neuen Installationen zunächst ausgeschaltet.|Access from your phone through your tailnet. Disabled on new installations.
 Tailscale-Zugang|Tailscale-Zugang|Tailscale access

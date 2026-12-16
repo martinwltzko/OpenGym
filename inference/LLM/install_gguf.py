@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from app.model_downloads import download_file, file_length
 
-PROVIDERS = {'rocinante-chat': 'rocinante-manifest.json'}
+PROVIDERS = {'nemo-chat': 'nemo-manifest.json', 'rocinante-chat': 'rocinante-manifest.json',
+             'qwen-uncensored': 'qwen-uncensored-manifest.json', 'lfm-uncensored': 'lfm-uncensored-manifest.json'}
 
 
 def manifest_for(identity, directory=None):
@@ -42,6 +43,8 @@ def manifest_for(identity, directory=None):
         config_path=ROOT/'data/models.json'
         baseline=json.loads((ROOT/'config/models.default.json').read_text(encoding='utf-8'))
         config=json.loads(config_path.read_text(encoding='utf-8')) if config_path.exists() else baseline
+        if identity not in baseline['providers']:
+            baseline['providers'].update(json.loads((ROOT/'config/models.optional.json').read_text(encoding='utf-8'))['providers'])
         config['providers'].setdefault(identity,baseline['providers'][identity])
         config['providers'][identity]['settings']['manifest_path']=active_path.relative_to(ROOT).as_posix()
         temporary=config_path.with_suffix('.tmp')
@@ -120,7 +123,7 @@ def install(identity, directory=None, wait=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--provider', choices=PROVIDERS, default='rocinante-chat')
+    parser.add_argument('--provider', choices=PROVIDERS, default='nemo-chat')
     parser.add_argument('--directory', type=Path)
     parser.add_argument('--wait', action='store_true', help='Wait for other model downloads without using bandwidth.')
     args = parser.parse_args()

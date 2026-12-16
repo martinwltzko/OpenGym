@@ -64,16 +64,35 @@ class Settings:
         except (OSError,ValueError):tailscale["url"]=""
         with self.lock:
             return {"local_only":True,"models":models,"credentials":self.credentials.public(),
-                "catalog":[dict(item,installed=by_id.get(item["id"],{}).get("installed",False)) for item in CATALOG],
+                "catalog":[dict(item,installed=by_id.get(item["id"],{}).get("installed",False)) for item in CATALOG
+                    if not item.get("opt_in") or self.uncensored or by_id.get(item["id"],{}).get("installed")],
+                "uncensored":self.uncensored,
                 "install_queue":copy.deepcopy(self.queue),"tailscale":tailscale,
                 "orchestration":self.studio.orchestration.snapshot() if hasattr(self.studio,'orchestration') else None,
                 "plugins":self.studio.plugins.snapshot() if hasattr(self.studio,'plugins') else [],
                 "colibri_tests":self.colibri.snapshot()}
 
+    @property
+    def uncensored(self):
+        return bool(self.preferences.get("uncensored"))
+
+    def show_uncensored(self, enabled, accepted=False):
+        """Offer the opt-in models. Installed ones stay usable when they are hidden again."""
+        if enabled and not accepted:raise ValueError("Bitte zuerst den Sicherheitshinweis bestätigen.")
+        optional=json.loads((ROOT/"config/models.optional.json").read_text(encoding="utf-8"))["providers"]
+        with self.lock:
+            if not enabled and any(q["model"] in optional and q["status"] in ("queued","waiting","running") for q in self.queue):
+                raise ValueError("Bitte zuerst die laufende Installation abwarten.")
+            self.studio.models.offer(optional,enabled)
+            self.preferences["uncensored"]=bool(enabled)
+            self._save_preferences()
+        return self.snapshot()
+
     def install(self, identity):
         item=next((entry for entry in CATALOG if entry["id"]==identity),None)
         if identity=='colibri-runtime':item={'id':identity,'kind':'colibri-runtime'}
         if not item: raise ValueError("Modell ist nicht im lokalen Katalog.")
+        if item.get("opt_in") and not self.uncensored:raise ValueError("Bitte zuerst unzensierte Modelle in den Einstellungen einblenden.")
         if item.get('external'):raise ValueError('Bitte den vorhandenen lokalen Modellordner verknüpfen. DeepSeek wird nicht erneut heruntergeladen.')
         if item.get("gated") and not self.credentials.has("huggingface"):
             raise ValueError("Bitte unter Zugänge den Hugging-Face-Token hinterlegen und die Modellbedingungen selbst akzeptieren.")
@@ -104,10 +123,11 @@ class Settings:
                     command=[str(python),'-s','-u',str(ROOT/'inference/LLM/install_gguf.py'),'--provider',item['model'],'--wait']
                 elif kind in ('colibri-laya','colibri-runtime'):
                     command=[str(python),'-s','-u',str(ROOT/'inference/Colibri/install.py'),'--target','laya' if kind=='colibri-laya' else 'runtime']
-                elif kind in ("moss","qwen-image","llm","llm-runtime"):
-                    package={"moss":"MOSS","qwen-image":"Qwen-Image","llm":"LLM","llm-runtime":"LLM"}[kind]
+                elif kind in ("moss","qwen-image","qwen-image-uncensored","llm","llm-runtime"):
+                    package={"moss":"MOSS","qwen-image":"Qwen-Image","qwen-image-uncensored":"Qwen-Image","llm":"LLM","llm-runtime":"LLM"}[kind]
                     command=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(ROOT/'inference'/package/"install.ps1")]
                     if kind=="llm-runtime": command.append("-RuntimeOnly")
+                    if kind=="qwen-image-uncensored": command.append("-Uncensored")
                 elif kind=="tts": command=[str(python),"-s","-u",str(ROOT/"inference/TTS/install.py")]
                 else: command=[str(python),"-s","-u",str(ROOT/"inference/Audio/install.py"),"--target",kind]
                 with (ROOT/"data/logs/model-installer.log").open("a",encoding="utf-8") as log:

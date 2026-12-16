@@ -16,7 +16,7 @@ installer=importlib.util.module_from_spec(spec);spec.loader.exec_module(installe
 class CuratedGguf(unittest.TestCase):
     def fixture(self,root):
         source=root/'inference/LLM';source.mkdir(parents=True)
-        (source/'rocinante-manifest.json').write_bytes((ROOT/'inference/LLM/rocinante-manifest.json').read_bytes())
+        (source/'nemo-manifest.json').write_bytes((ROOT/'inference/LLM/nemo-manifest.json').read_bytes())
         (root/'config').mkdir();(root/'data').mkdir()
         baseline=json.loads((ROOT/'config/models.default.json').read_text(encoding='utf-8'))
         (root/'config/models.default.json').write_text(json.dumps(baseline),encoding='utf-8')
@@ -27,20 +27,20 @@ class CuratedGguf(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             base=Path(temporary);root=base/'app';root.mkdir();original=self.fixture(root)
             with patch.object(installer,'ROOT',root):
-                manifest,target,receipt=installer.manifest_for('rocinante-chat',base/'external-models/Rocinante')
-                self.assertEqual(target.parent,(base/'external-models/Rocinante').resolve())
+                manifest,target,receipt=installer.manifest_for('nemo-chat',base/'external-models/Nemo')
+                self.assertEqual(target.parent,(base/'external-models/Nemo').resolve())
                 self.assertTrue(receipt.is_relative_to(root/'data/model-manifests'))
                 config=json.loads((root/'data/models.json').read_text(encoding='utf-8'))
                 self.assertEqual(config['defaults'],original['defaults'])
-                self.assertEqual(installer.manifest_for('rocinante-chat')[1],target)
+                self.assertEqual(installer.manifest_for('nemo-chat')[1],target)
                 self.assertFalse(target.exists())
-                path=root/config['providers']['rocinante-chat']['settings']['manifest_path']
+                path=root/config['providers']['nemo-chat']['settings']['manifest_path']
                 altered=copy.deepcopy(manifest);altered['files'][0]['sha256']='0'*64
                 path.write_text(json.dumps(altered),encoding='utf-8')
-                with self.assertRaisesRegex(ValueError,'pinned'):installer.manifest_for('rocinante-chat')
+                with self.assertRaisesRegex(ValueError,'pinned'):installer.manifest_for('nemo-chat')
 
-    def test_rocinante_template_keeps_system_context_in_latest_user_turn(self):
-        template=Environment().from_string((ROOT/'inference/LLM/templates/rocinante.jinja').read_text(encoding='utf-8'))
+    def test_nemo_template_keeps_system_context_in_latest_user_turn(self):
+        template=Environment().from_string((ROOT/'inference/LLM/templates/nemo.jinja').read_text(encoding='utf-8'))
         rendered=template.render(bos_token='<s>',eos_token='</s>',messages=[
             {'role':'system','content':'SYNTHETIC_RULE'},
             {'role':'user','content':'First question'},

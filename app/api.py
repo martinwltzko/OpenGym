@@ -259,6 +259,10 @@ def router(studio):
     def settings_install(data: dict = Body(...)):
         return invoke(lambda: studio.settings.install(data["id"]))
 
+    @api.post("/settings/uncensored")
+    def settings_uncensored(data: dict = Body(...)):
+        return invoke(lambda: studio.jobs.when_idle(lambda: studio.settings.show_uncensored(data.get("enabled") is True, data.get("accepted") is True)))
+
     @api.post('/models/colibri/test')
     def colibri_test(data: dict = Body(...)):
         return invoke(lambda: studio.settings.colibri.submit(data['id']))

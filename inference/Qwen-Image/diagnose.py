@@ -1,6 +1,7 @@
 """Verify the private runtime, CUDA, pinned engine and downloaded weights."""
 import importlib.metadata
 import json
+import sys
 from pathlib import Path
 from local_paths import ROOT, configure
 
@@ -14,7 +15,8 @@ del test
 torch.cuda.empty_cache()
 print(f"GPU: {torch.cuda.get_device_name(0)}; torch {torch.__version__}; CUDA {torch.version.cuda}")
 manifest = json.loads((ROOT / "model-manifest.json").read_text(encoding="utf-8"))
-for file in manifest["files"]:
+# The optional diffusion model is checked by the downloader; encoder and VAE are shared.
+for file in manifest["files"][1 if "--uncensored" in sys.argv[1:] else 0:]:
     path = ROOT.parents[1] / "models" / "Qwen-Image" / file["path"]
     assert path.stat().st_size == file["bytes"], f"Missing or incomplete: {path.name}"
 assert (ROOT / "source" / "ComfyUI" / "main.py").is_file()
@@ -28,4 +30,4 @@ requirements = sorted(direct.get(dist.metadata["Name"].lower(), f"{dist.metadata
                       if dist.metadata["Name"].lower() not in {"pip", "wheel"})
 (ROOT / "requirements.lock.txt").write_text("# Private Windows CUDA 13 runtime; no global Python changes.\n" + "\n".join(requirements) + "\n", encoding="utf-8")
 (ROOT / "installation-ready.json").write_text(json.dumps({"versions": versions, "gpu": torch.cuda.get_device_name(0)}, indent=2) + "\n", encoding="utf-8")
-print("Runtime, CUDA and all three model files are ready. Downloads were SHA-256 checked by the installer.")
+print("Runtime, CUDA and the model files are ready. Downloads were SHA-256 checked by the installer.")

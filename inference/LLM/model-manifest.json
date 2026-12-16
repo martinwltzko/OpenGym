@@ -1,9 +1,9 @@
 {
-  "revision": "1c69098e9c32db6dc06fc48f1d6cc75ad07da89e",
-  "repository": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+  "revision": "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
+  "repository": "unsloth/Qwen3.8-27B-GGUF",
   "engine": "llama.cpp b11786 CUDA 12.4",
-  "model": "Huihui-Qwen3.8-27B-abliterated",
-  "display_name": "Qwen3.8 · uncensored",
+  "model": "Qwen3.8-27B",
+  "display_name": "Qwen3.8 · 27B",
   "quantization": "UD-Q4_K_XL",
   "license": "Apache-2.0",
   "files": [
@@ -22,11 +22,11 @@
       "size": 272094776
     },
     {
-      "name": "Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
-      "url": "https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF/resolve/1c69098e9c32db6dc06fc48f1d6cc75ad07da89e/Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
-      "sha256": "ebbc66b45cf36bf47dc052d560337ff047a8b4eef851c8919d83d623703b6aa4",
-      "destination": "../../models/Qwen/Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
-      "size": 17378626464
+      "name": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+      "sha256": "2a5f3565f39cf885103da591182c1266da64745737b42b452fd3e675369f1211",
+      "destination": "../../models/Qwen/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+      "size": 17659407264
     }
   ]
 }

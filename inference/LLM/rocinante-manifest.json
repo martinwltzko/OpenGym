@@ -7,10 +7,12 @@
   "license": "Base: Apache-2.0; fine-tune license not specified",
   "source": "https://huggingface.co/DavidAU/Rocinante-X-12B-v1-Heretic-Uncensored",
   "receipt": "../../data/model-manifests/rocinante-ready.json",
-  "files": [{
-    "name": "Rocinante-X-12B-v1-Heretic-Uncensored.Q5_K_M.gguf",
-    "destination": "../../models/Rocinante-X-12B/Rocinante-X-12B-v1-Heretic-Uncensored.Q5_K_M.gguf",
-    "size": 8727635776,
-    "sha256": "141a0cda7954315fbb9c87c652a075805d508e565a39f09c741f16d8d29acee6"
-  }]
+  "files": [
+    {
+      "name": "Rocinante-X-12B-v1-Heretic-Uncensored.Q5_K_M.gguf",
+      "destination": "../../models/Rocinante-X-12B/Rocinante-X-12B-v1-Heretic-Uncensored.Q5_K_M.gguf",
+      "size": 8727635776,
+      "sha256": "141a0cda7954315fbb9c87c652a075805d508e565a39f09c741f16d8d29acee6"
+    }
+  ]
 }

@@ -1,0 +1,73 @@
+{
+  "providers": {
+    "qwen-uncensored": {
+      "label": "Qwen3.8 · unzensiert",
+      "adapter": "app.models.adapters:llama_cpp",
+      "capabilities": [
+        "chat"
+      ],
+      "settings": {
+        "manifest_path": "inference/LLM/qwen-uncensored-manifest.json",
+        "settings": {
+          "port": 8196
+        }
+      }
+    },
+    "rocinante-chat": {
+      "label": "Rocinante X · Heretic · 12B",
+      "adapter": "app.models.adapters:llama_cpp",
+      "capabilities": [
+        "chat"
+      ],
+      "apps": [
+        "dms"
+      ],
+      "settings": {
+        "manifest_path": "inference/LLM/rocinante-manifest.json",
+        "settings": {
+          "context_size": 8192,
+          "gpu_layers": "auto",
+          "threads": 8,
+          "port": 8197,
+          "chat_template_file": "inference/LLM/templates/nemo.jinja",
+          "supports_coding": false,
+          "sampling": {
+            "top_k": 40,
+            "top_p": 0.95,
+            "min_p": 0.05,
+            "presence_penalty": 0.0,
+            "repeat_penalty": 1.05
+          }
+        }
+      }
+    },
+    "lfm-uncensored": {
+      "label": "LFM2.5 · unzensiert",
+      "adapter": "app.models.adapters:resident_text",
+      "capabilities": [
+        "chat",
+        "orchestration"
+      ],
+      "apps": [
+        "dms"
+      ],
+      "knowledge_cutoff": "2024-06",
+      "settings": {
+        "manifest_path": "inference/LLM/lfm-uncensored-manifest.json"
+      }
+    },
+    "qwen-image-uncensored": {
+      "label": "Qwen Image · unzensiert",
+      "adapter": "app.models.adapters:qwen_image",
+      "capabilities": [
+        "image_edit"
+      ],
+      "settings": {
+        "port": 8198,
+        "model_files": {
+          "dit": "qwen-image-2.1-UC-int8_convrot.safetensors"
+        }
+      }
+    }
+  }
+}

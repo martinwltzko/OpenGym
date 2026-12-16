@@ -93,7 +93,7 @@
   async function startSetup(identity=null){
     const saved=identity?await b.api('setup',{id:identity}):null,profile=saved?.profile||{};
     setupDraft={id:identity,step:0};const form=setupDialog.querySelector('form');form.reset();form.elements.title.value=saved?.title||'';form.elements.player.value=profile.player||t('Du','You');form.elements.scenario.value=profile.scenario||'';form.elements.images.checked=profile.images!==false;form.elements.max_tokens.value=profile.max_tokens||1024;form.elements.image_quality.value=profile.image_quality||'standard';
-    const preference={...profile};if(!identity&&latest?.models.providers.some(p=>p.id==='rocinante-chat'&&p.installed))preference.model='rocinante-chat';selectors(preference,setupDialog);
+    const preference={...profile};if(!identity&&latest?.models.providers.some(p=>p.id==='nemo-chat'&&p.installed))preference.model='nemo-chat';selectors(preference,setupDialog);
     const cast=castEditor(setupDialog,profile.characters?.length?profile.characters:[freshCharacter()]);setupDialog.querySelector('[data-setup-characters]').append(cast);setupStep(0);setupDialog.showModal();
   }
   function setupStep(step){

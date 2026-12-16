@@ -10,12 +10,15 @@ from pathlib import Path
 
 from local_paths import ROOT, configure
 
-REPO = "abenzerps/Qwen-Image-2.1-Uncensored-Quantized"
-REVISION = "7959e658915f52274897fb573ffeda49de8dc16b"
+REPO = "Comfy-Org/Qwen-Image-2.1"
+REVISION = "aacf31a6d48e707f352ecba714cee0680da3479b"
+UNCENSORED = ("abenzerps/Qwen-Image-2.1-Uncensored-Quantized", "7959e658915f52274897fb573ffeda49de8dc16b",
+              "qwen-image-2.1-UC-int8_convrot.safetensors", 7256796840,
+              "5bc5a6c007eff1e0d4004344a24c4af966b9d2c83d142e613b0d456ccceb19ae")
 COMFY_COMMIT = "3b4c0b0e457cf0a51cf3038e0a6750d8f96ce251"
 FILES = [
-    ("qwen-image-2.1-UC-int8_convrot.safetensors", "diffusion_models/qwen-image-2.1-UC-int8_convrot.safetensors", 7256796840,
-     "5bc5a6c007eff1e0d4004344a24c4af966b9d2c83d142e613b0d456ccceb19ae"),
+    ("diffusion_models/qwen_image_2.1_int8_convrot.safetensors", "diffusion_models/qwen_image_2.1_int8_convrot.safetensors", 7256783064,
+     "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d"),
     ("text_encoders/qwen3vl_8b_int8_convrot.safetensors", "text_encoders/qwen3vl_8b_int8_convrot.safetensors", 9350798360,
      "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"),
     ("vae/qwen_image_2.1_vae_bf16.safetensors", "vae/qwen_image_2.1_vae_bf16.safetensors", 675509688,
@@ -74,7 +77,7 @@ def fetch(url, path, size=None, sha256=None):
         print("Checksum mismatch; downloading this file again.", flush=True)
 
 
-def main():
+def main(uncensored=False):
     configure(offline=False)
     if os.environ.get("HTTPS_PROXY") != "http://127.0.0.1:8877":
         raise SystemExit("Use the model installer from Settings > Models to apply the saved 8 MB/s limit.")
@@ -96,17 +99,23 @@ def main():
                     target.write_bytes(bundle.read(entry))
         (ROOT / "source" / "comfy-commit.txt").write_text(COMFY_COMMIT + "\n", encoding="utf-8")
     manifest = []
-    for source, destination, size, sha in FILES:
+    if uncensored:
+        # Optional weights replace the diffusion model only; encoder and VAE are shared.
+        repo, revision, name, size, sha = UNCENSORED
+        fetch(f"https://huggingface.co/{repo}/resolve/{revision}/{name}",
+              ROOT.parents[1] / "models" / "Qwen-Image" / "diffusion_models" / name, size, sha)
+    for source, destination, size, sha in FILES[1:] if uncensored else FILES:
         fetch(f"https://huggingface.co/{REPO}/resolve/{REVISION}/{source}", ROOT.parents[1] / "models" / "Qwen-Image" / destination, size, sha)
         manifest.append({"source": source, "path": destination, "bytes": size, "sha256": sha})
-    for name in ("README.md", "SHA256SUMS"):
-        fetch(f"https://huggingface.co/{REPO}/resolve/{REVISION}/{name}", ROOT.parents[1] / "models" / "Qwen-Image" / name)
+    fetch(f"https://huggingface.co/{REPO}/resolve/{REVISION}/README.md", ROOT.parents[1] / "models" / "Qwen-Image" / "README.md")
     fetch("https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/b3179ad355be050328e483a9dfdd9e60cd62adfa/LICENSE",
           ROOT.parents[1] / "models" / "Qwen-Image" / "LICENSE")
-    (ROOT / "model-manifest.json").write_text(json.dumps({"repo": REPO, "revision": REVISION,
-        "engine_commit": COMFY_COMMIT, "files": manifest}, indent=2) + "\n", encoding="utf-8")
+    if not uncensored:
+        (ROOT / "model-manifest.json").write_text(json.dumps({"repo": REPO, "revision": REVISION,
+            "engine_commit": COMFY_COMMIT, "files": manifest}, indent=2) + "\n", encoding="utf-8")
     print("All model files downloaded and SHA-256 verified.", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(uncensored="--uncensored" in sys.argv[1:])
