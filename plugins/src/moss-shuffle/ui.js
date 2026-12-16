@@ -48,7 +48,6 @@
   }
   function render(){
     $('.ms-history').innerHTML=batches.length?batches.map(batch=>{
-      if(batch.locked)return `<article class="card ms-batch"><strong>${t('Geschützte Serie','Protected batch')}</strong><button class="secondary" type="button" data-ms-unlock="${batch.id}">${t('Mit PIN entsperren','Unlock with PIN')}</button><button class="text-button ms-delete" type="button" data-ms-forget="${batch.id}">${b.icon('trash')}${c('remove')}</button></article>`;
       const active=['queued','running'].includes(batch.status),current=live?.id===batch.job_id?live:null;
       return `<article class="card ms-batch"><div class="ms-heading"><div class="ms-batch-title"><strong translate="no">${b.escape(batch.name)}</strong><span>${format(batch.completed)} / ${format(batch.count)} ${t('Bilder','images')} · ${status(batch.status)}</span></div><div class="ms-actions">${active?`<button class="secondary" type="button" data-ms-stop="${batch.id}">${t('Stoppen','Stop')}</button>`:BigInt(batch.completed)<BigInt(batch.count)?`<button class="secondary" type="button" data-ms-resume="${batch.id}">${t('Fortsetzen','Resume')}</button>`:''}</div></div>
       ${current?`<progress max="1" value="${current.progress}"></progress><p class="form-hint">${b.escape(current.description)}</p>${current.image_number?`<details class="ms-current"><summary>${t('Bild','Image')} ${format(current.image_number)} · ${b.escape(current.ratio)} · Seed ${current.seed}</summary><p translate="no">${b.escape(current.prompt)}</p></details>`:''}${current.preview?`<img class="ms-live" src="${b.escape(current.preview.url)}" alt="${t('Live-Vorschau','Live preview')}"><span class="form-hint">${t('Schritt','Step')} ${current.preview.step}/${current.preview.total}</span>`:''}`:''}
@@ -60,7 +59,7 @@
     if(polling)return;polling=true;
     try{
       const data=await b.api('history',{page:historyPage});historyPage=data.page;historyPages=data.pages;live=data.live;
-      batches=data.items.map(batch=>(batch.private_scopes||[]).some(scope=>!window.OpenGymPrivacy?.hasKey(scope))?{...batch,locked:true,config:null,name:''}:batch);
+      batches=data.items;
       const signature=JSON.stringify({batches,live,page:historyPage,pages:historyPages});if(signature!==last){last=signature;render()}
       if(selected)await loadResults(false);
     }finally{polling=false}
@@ -68,8 +67,6 @@
   async function loadResults(reveal=true){
     const identity=selected,data=await b.api('results',{id:identity,page:resultPage});
     if(!visible||selected!==identity)return;
-    const scopes=[...(batches.find(batch=>batch.id===identity)?.private_scopes||[]),...data.items.map(item=>new URL(item.url,location.href).searchParams.get('private')).filter(Boolean)];
-    if(scopes.some(scope=>!window.OpenGymPrivacy?.hasKey(scope))){clearPrivate();return}
     resultPage=data.page;resultPages=data.pages;results=data.items;
     const signature=JSON.stringify({identity,data});if(signature===resultSignature)return;resultSignature=signature;
     $('.ms-result-panel').hidden=false;
@@ -77,14 +74,14 @@
     const pager=$('[data-ms-result-pages]');pager.querySelector(':scope > span').textContent=`${resultPage} / ${resultPages}`;pager.querySelector('[data-ms-result-page="-1"]').disabled=resultPage<=1;pager.querySelector('[data-ms-result-page="1"]').disabled=resultPage>=resultPages;
     if(reveal)$('.ms-result-panel').scrollIntoView({behavior:'smooth',block:'start'});
   }
-  function clearPrivate(){batches=[];results=[];selected=null;last='';resultSignature='';$('.ms-history').replaceChildren();$('.ms-results').replaceChildren();$('.ms-result-panel').hidden=true}
+  function clearView(){batches=[];results=[];selected=null;last='';resultSignature='';$('.ms-history').replaceChildren();$('.ms-results').replaceChildren();$('.ms-result-panel').hidden=true}
   function askForget(data){
     pendingForget=data;
     $('[data-ms-forget-description]').textContent=data.all_finished?t('Alle abgeschlossenen, gestoppten und fehlgeschlagenen Serien aus der Historie entfernen? Bilder und Spaces-Ordner bleiben erhalten.','Remove all finished, stopped and failed batches from history? Images and Spaces folders are kept.'):t('Diese Serie aus der Historie entfernen? Ihre Bilder und ihr Spaces-Ordner bleiben erhalten.','Remove this batch from history? Its images and Spaces folder are kept.');
     $('[data-ms-forget-dialog]').showModal();
   }
   async function forget(data){
-    const result=await b.api('forget',data);clearPrivate();historyPage=1;await refresh();b.toast(`${result.removed} ${result.removed===1?t('Eintrag entfernt. Bilder bleiben erhalten.','entry removed. Images are kept.'):t('Einträge entfernt. Bilder bleiben erhalten.','entries removed. Images are kept.')}`);
+    const result=await b.api('forget',data);clearView();historyPage=1;await refresh();b.toast(`${result.removed} ${result.removed===1?t('Eintrag entfernt. Bilder bleiben erhalten.','entry removed. Images are kept.'):t('Einträge entfernt. Bilder bleiben erhalten.','entries removed. Images are kept.')}`);
   }
   window.OpenGymPlugins.register('moss-shuffle',{title:'MOSS Shuffle',html,
     mount(root,bridge){
@@ -119,7 +116,6 @@
         if(event.target.closest('[data-ms-results-close]')){selected=null;$('.ms-result-panel').hidden=true}
         const hp=event.target.closest('[data-ms-history-page]');if(hp)b.action(async()=>{historyPage+=+hp.dataset.msHistoryPage;await refresh()});
         const rp=event.target.closest('[data-ms-result-page]');if(rp)b.action(async()=>{resultPage+=+rp.dataset.msResultPage;await loadResults(false)});
-        const unlock=event.target.closest('[data-ms-unlock]');if(unlock)b.action(async()=>{const batch=batches.find(batch=>batch.id===unlock.dataset.msUnlock);for(const scope of batch.private_scopes)if(!(await window.OpenGymPrivacy.unlock(scope)))return;last='';await refresh()});
       };
       $('form').onsubmit=event=>{event.preventDefault();if(submitting)return;b.action(async()=>{
         const data=draft();if(!/^[0-9]+$/.test(data.count)||BigInt(data.count)<1n)throw Error(t('Bitte eine positive Bildanzahl eingeben.','Enter a positive image count.'));
@@ -128,8 +124,6 @@
       })};
       $('[data-ms-refresh]').onclick=()=>b.action(refresh);
       document.addEventListener('opengym:language',()=>{panel.querySelectorAll('[data-ms-copy]').forEach(node=>node.textContent=c(node.dataset.msCopy));drawPrompts();last='';resultSignature='';render();if(visible)b.action(options)});
-      document.addEventListener('opengym:privacy-lock',clearPrivate);
-      document.addEventListener('opengym:privacy-change',()=>{last='';if(visible)b.action(refresh)});
       setInterval(()=>{if(visible&&!document.hidden)b.action(refresh)},3000);
     },
     onOpen(){visible=true;b.action(async()=>{await options();await refresh()})},

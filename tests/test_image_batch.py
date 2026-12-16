@@ -147,43 +147,6 @@ class ImageBatch(unittest.TestCase):
             reopened = type(service)(service.context)
             self.assertEqual(reopened.history()['items'][0]['items'][0]['status'], 'interrupted')
 
-    def test_protected_batch_hides_history_requires_unlock_and_exports_only_in_memory(self):
-        import io
-        from app.privacy.service import PrivacyService
-        from app.privacy.vault import viewer,Locked
-        from app.privacy.crypto import MAGIC
-        from test_privacy import credentials
-        with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary)
-            with patch('app.paths.OUTPUTS',root/'outputs'):
-                service,jobs,_,_=self.setup_plugin(root)
-                result=service.generate(self.request(2));self.wait(jobs)
-                batch=service.history()['items'][0];scope='space:'+batch['group_id']
-                archive=service.download(result['id']);self.assertTrue(archive.is_file())
-                studio=SimpleNamespace(jobs=jobs,plugins=SimpleNamespace(loaded={'image-batch':{'service':service}}))
-                privacy=PrivacyService(studio,service.vault)
-                _,config,key=credentials(scope);session=viewer.set('fixture-browser')
-                try:
-                    privacy.protect(scope,config,key,{'name':'Protected fixture'})
-                    self.assertFalse(archive.exists())
-                    for item in batch['items']:
-                        self.assertTrue((root/'outputs'/item['asset']).read_bytes().startswith(MAGIC))
-                        self.assertTrue((service.context.outputs/item['output']).read_bytes().startswith(MAGIC))
-                    privacy.lock(scope)
-                    locked=service.history()['items'][0]
-                    self.assertTrue(locked['locked']);self.assertEqual(locked['items'],[])
-                    self.assertNotIn('Make it snowy',json.dumps(locked))
-                    with self.assertRaises(Locked):service.download(result['id'])
-                    with self.assertRaises(Locked):service.delete(result['id'])
-                    privacy.unlock(scope,key)
-                    response=service.download(result['id'])
-                    with zipfile.ZipFile(io.BytesIO(response.body)) as bundle:
-                        self.assertTrue(bundle.read('01.png').startswith(b'\x89PNG'))
-                    self.assertFalse(archive.exists())
-                    service.delete(result['id'])
-                    self.assertEqual(service.history()['items'],[])
-                finally:viewer.reset(session)
-
     def test_transient_windows_file_lock_retries_without_losing_batch_status(self):
         with tempfile.TemporaryDirectory() as temporary:
             service,_,_,_=self.setup_plugin(Path(temporary));replace=Path.replace;attempts=[]

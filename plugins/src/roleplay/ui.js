@@ -122,7 +122,6 @@
     form.elements.voice_enabled.checked=profile.voice_enabled===true;form.elements.voice_contact.value=profile.voice_contact||'';
     window.OpenGymChatVoice.populate(preferences,profile.voice_contact);
     selectors(profile);preferences.dataset.legacyCast=String(!profile.characters?.length);castEditor(preferences,profile.characters||[]);preferences.querySelector('[data-rp-memory]').hidden=!identity;preferences.querySelector('[data-rp-delete]').hidden=!identity;
-    preferences.querySelector('[data-rp-privacy]').hidden=!identity;
     preferences.showModal();
   }
   async function confirmDelete(identity){
@@ -137,27 +136,18 @@
     if(!current)return;
     const old=current;current=null;messageSignature='';preferences.close();memoryDialog.close();
     b.closeSignal('close',{id:old,client});
-    if(latest?.chat?.private){
-      thread.querySelector('.messages').replaceChildren();thread.querySelector('textarea').value='';
-      preferences.querySelector('form').reset();memoryDialog.querySelector('pre').textContent='';memoryDialog.querySelector('.rp-memory-summary').textContent='';
-      wipeCast(preferences);latest.chat=null;latest.memory=null;
-    }
     q('.rp-inbox').hidden=false;
     if(visible)refresh();
   }
   async function open(identity){
     const selected=latest?.chats.find(chat=>chat.id===identity);
-    if(selected?.locked&&!(await window.OpenGymPrivacy.unlock('roleplay:'+identity)))return;
     if(selected?.setup_complete===false){await startSetup(identity);return;}
     if(current&&current!==identity){screen.close();closeCurrent();}
     await b.api('open',{id:identity,client});current=identity;messageSignature='';
     await refresh();q('.rp-inbox').hidden=true;screen.open();
   }
   function render(data){
-    if(data.chat?.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+data.chat.id)){data.locked=true;data.chat=null;data.memory=null;}
-    for(const chat of data.chats)if(chat.private&&!window.OpenGymPrivacy?.hasKey('roleplay:'+chat.id)){chat.locked=true;chat.voice_contact=null;chat.title=chat.public_name||t('Geschützter Chat','Protected chat');chat.preview=t('Mit PIN entsperren','Unlock with PIN');chat.memory_state='locked';}
     latest=data;
-    if(data.locked&&current){screen.close();closeCurrent();thread.querySelector('.messages').replaceChildren();thread.querySelector('textarea').value='';preferences.querySelector('form').reset();memoryDialog.querySelector('pre').textContent='';memoryDialog.querySelector('.rp-memory-summary').textContent='';}
     const signature=JSON.stringify(data.chats);
     if(signature!==listSignature){
       listSignature=signature;
@@ -236,8 +226,6 @@
       preferences.querySelector('.rp-models').insertAdjacentHTML('afterend',window.OpenGymChatVoice.fields('rp'));
       memoryDialog.innerHTML=`<div class="dialog-heading"><h2>${label('memory')}</h2><button class="icon-button" data-rp-dismiss aria-label="${w('close')}">${b.icon('close')}</button></div><div class="thread-preferences-body"><p class="rp-memory-status"></p><div class="rp-memory-summary" translate="no"></div><code class="rp-memory-path" translate="no"></code><details><summary>JSON</summary><pre translate="no"></pre></details><div class="rp-form-actions"><a class="secondary" download>${label('download')}</a><button class="primary" data-rp-compact>${label('compact')}</button></div></div>`;
       const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.dataset.rpDelete='';remove.innerHTML=label('remove');
-      const privacy=document.createElement('button');privacy.type='button';privacy.className='secondary';privacy.dataset.rpPrivacy='';privacy.textContent=t('PIN-Schutz','PIN protection');
-      preferences.querySelector('form').append(privacy);privacy.onclick=()=>{const id=formId;preferences.close();b.action(()=>window.OpenGymPrivacy.manage('roleplay:'+id))};
       preferences.querySelector('form').append(remove);remove.onclick=()=>confirmDelete(formId);
       deleteDialog=document.createElement('dialog');deleteDialog.id='roleplay-delete';deleteDialog.className='sheet confirm-dialog';
       deleteDialog.innerHTML=`<h2>${label('remove')}</h2><p></p><div class="confirm-actions"><button class="secondary" data-rp-cancel-delete>${label('cancel')}</button><button class="danger" data-rp-confirm-delete>${label('remove')}</button></div>`;
@@ -285,11 +273,6 @@
       window.addEventListener('pagehide',()=>{if(current)b.closeSignal('close',{id:current,client})});
       document.addEventListener('opengym:voice-options',()=>{listSignature='';if(latest)render(latest)});
       document.addEventListener('opengym:language',language);
-      document.addEventListener('opengym:privacy-change',()=>{listSignature='';messageSignature='';refresh()});
-      document.addEventListener('opengym:privacy-lock',event=>{
-        if(event.detail.scope==='roleplay:'+setupDraft?.id){setupDialog.close();setupDialog.querySelector('form').reset();wipeCast(setupDialog);setupDraft=null;}
-        if(event.detail.scope==='roleplay:'+current){screen.close();closeCurrent();thread.querySelector('.messages').replaceChildren();thread.querySelector('textarea').value='';preferences.querySelector('form').reset();memoryDialog.querySelector('pre').textContent='';memoryDialog.querySelector('.rp-memory-summary').textContent='';latest=null;}
-      });
       document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visible)refresh()});
       setInterval(()=>{if(visible&&!document.hidden)refresh()},1500);
       setInterval(()=>{if(visible&&!document.hidden)pollCast().catch(()=>{})},1600);

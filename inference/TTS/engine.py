@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parent
 
 
 class VoiceEngine:
-    supports_private_voice = True
     supports_temporary_voice = True
     def __init__(self, model_paths=None):
         self.model_paths = {key: str((ROOT.parents[1] / value).resolve()) for key, value in (model_paths or {}).items()}
@@ -34,19 +33,19 @@ class VoiceEngine:
         directory = ROOT / "cache" / "requests"
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / (request["id"] + ".json")
-        from app.privacy import get_vault
-        owner=request.get('owner');private=bool(request.get('temporary') is True or (owner and get_vault(ROOT.parents[1]).protected(owner['scope'])))
+        # Temporary voice notes never touch the disk, so the request goes through stdin.
+        temporary=request.get('temporary') is True
         encoded=json.dumps(request,ensure_ascii=False)
-        if not private:path.write_text(encoded,encoding='utf-8')
+        if not temporary:path.write_text(encoded,encoding='utf-8')
         env = os.environ.copy()
         env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONNOUSERSITE="1", PYTHONUTF8="1",
                    HF_HOME=str(ROOT/"cache"/"huggingface"), CUDA_CACHE_PATH=str(ROOT/"cache"/"cuda"),
                    TEMP=str(ROOT/"cache"), TMP=str(ROOT/"cache"))
         env["PATH"] = str(ROOT/"tools"/"sox") + os.pathsep + env.get("PATH", "")
-        self.process = subprocess.Popen([str(ROOT/"runtime"/"python.exe"), "-s", "-u", str(ROOT/"worker.py"), "-" if private else str(path)],
-            cwd=ROOT, env=env, stdin=subprocess.PIPE if private else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+        self.process = subprocess.Popen([str(ROOT/"runtime"/"python.exe"), "-s", "-u", str(ROOT/"worker.py"), "-" if temporary else str(path)],
+            cwd=ROOT, env=env, stdin=subprocess.PIPE if temporary else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
             errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
-        if private:
+        if temporary:
             try:self.process.stdin.write(encoded);self.process.stdin.close()
             except BaseException:self.unload();raise
         self.job = ProcessJob(self.process)
@@ -69,7 +68,7 @@ class VoiceEngine:
                         continue
                     if line is None:
                         break
-                    log.write('Private TTS worker event\n' if private else line)
+                    log.write('Temporary TTS worker event\n' if temporary else line)
                     log.flush()
                     if line.startswith("OPENGYM_EVENT "):
                         event = json.loads(line[14:])

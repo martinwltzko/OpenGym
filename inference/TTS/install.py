@@ -41,17 +41,11 @@ def main():
                     TEMP=str(PROJECT/"inference/Audio/cache"),TMP=str(PROJECT/"inference/Audio/cache"))
                 shared.state(stage="runtime",provider="Qwen3 TTS",description="Installiere private TTS-Laufzeit",file="",file_total=0)
                 shared.run([python,"torch==2.7.1+cu128","torchaudio==2.7.1+cu128","--index-url","https://download.pytorch.org/whl/cu128"],env)
-                shared.run([python,"qwen-tts==0.1.1","imageio-ffmpeg==0.6.0","setuptools<81","cryptography==50.0.2"],env)
+                shared.run([python,"qwen-tts==0.1.1","imageio-ffmpeg==0.6.0","setuptools<81"],env)
                 binary=next((python.parent/"Lib/site-packages/imageio_ffmpeg/binaries").glob("ffmpeg*.exe"))
                 target=ROOT/"tools/ffmpeg/ffmpeg.exe";target.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(binary,target)
                 ready.write_text(json.dumps({"created_at":time.time(),"qwen_tts":"0.1.1"},indent=2),encoding="utf-8")
-            # Existing portable runtimes also need authenticated voice-file encryption.
-            probe=subprocess.run([str(python),"-s","-c","from cryptography.hazmat.primitives.ciphers.aead import AESGCM"],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
-            if probe.returncode:
-                env=os.environ.copy();env.update(HTTPS_PROXY="http://127.0.0.1:8877",HTTP_PROXY="http://127.0.0.1:8877",
-                    ALL_PROXY="http://127.0.0.1:8877",UV_CONCURRENT_DOWNLOADS="1",PYTHONNOUSERSITE="1",PYTHONUTF8="1")
-                shared.run([python,"cryptography==50.0.2"],env)
             shared.state(stage="ready",provider="Qwen3 TTS",description="Qwen3 TTS ist installiert",file_total=0)
         finally:
             proxy.terminate()

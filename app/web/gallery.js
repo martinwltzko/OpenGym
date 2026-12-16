@@ -1,23 +1,9 @@
 /* Shared image folders, touch sorting and deletion in the gallery's organize mode. */
 const G = {group: null, organizing: false, loading: false, drag: null, hold: null, suppress: 0, ghost: null, savingOrder: false};
-function spacesLockIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>';}
-async function unlockSpaceFolder(item){
-  for(const scope of item.privacy_scopes||[item.privacy_scope])if(scope&&item.private&&!window.OpenGymPrivacy?.hasKey(scope)){
-    if(!(await window.OpenGymPrivacy.unlock(scope)))return false;
-  }
-  return true;
-}
-function privateSpaceItems(items){
-  return items.flatMap(item=>{
-    if(item.type==='group'&&item.private&&(item.privacy_scopes||[item.privacy_scope]).some(scope=>!window.OpenGymPrivacy?.hasKey(scope)))return [{...item,locked:true,name:item.public_name||'Geschützter Ordner',count:0,previews:[]}];
-    const scope=item.url&&window.OpenGymPrivacy?.scopeFor(item.url);
-    return scope&&!window.OpenGymPrivacy?.hasKey(scope)?[]:[item];
-  });
-}
 const galleryBar = document.createElement('div');
 galleryBar.className = 'gallery-folder-heading';
 galleryBar.hidden = true;
-galleryBar.innerHTML = `<button class="icon-button" id="gallery-back" aria-label="Zur Gesamtansicht">←</button><h2 id="gallery-group-name"></h2><button class="icon-button" id="gallery-privacy" aria-label="PIN-Schutz">${spacesLockIcon()}</button><button class="icon-button" id="gallery-rename" aria-label="Gruppe umbenennen">${icon('edit')}</button>`;
+galleryBar.innerHTML = `<button class="icon-button" id="gallery-back" aria-label="Zur Gesamtansicht">←</button><h2 id="gallery-group-name"></h2><button class="icon-button" id="gallery-rename" aria-label="Gruppe umbenennen">${icon('edit')}</button>`;
 $('.feed-toolbar').before(galleryBar);
 const organizeButton = document.createElement('button');
 organizeButton.className = 'icon-button';
@@ -69,7 +55,6 @@ function setOrganizing(value) {
 }
 organizeButton.onclick = () => setOrganizing(!G.organizing);
 $('#gallery-back').onclick = () => { G.group = null; S.page = 1; S.galleryRevision = ''; loadGallery(true); };
-$('#gallery-privacy').onclick=()=>action(()=>window.OpenGymPrivacy.manage(G.group.privacy_scope||'space:'+G.group.id));
 $('#gallery-rename').onclick = () => {
   $('#gallery-name-input').value = G.group.name;
   galleryConfirm('Gruppe umbenennen', '', 'Speichern', async () => {
@@ -82,8 +67,6 @@ loadGallery = async function(force = false) {
   G.loading = true;
   try {
     const data = await api(`gallery?page=${S.page}&model=${encodeURIComponent(S.filter)}${G.group ? '&group='+encodeURIComponent(G.group.id) : ''}`);
-    if(data.group?.private&&(data.group.privacy_scopes||[data.group.privacy_scope]).some(scope=>!window.OpenGymPrivacy?.hasKey(scope))){G.group=null;S.items=[];S.galleryRevision='';queueMicrotask(()=>loadGallery(true));return;}
-    data.items=privateSpaceItems(data.items);
     S.page = data.page; S.pages = data.pages; S.galleryTotal = data.total;
     G.group = data.group || null;
     galleryBar.hidden = !G.group;
@@ -123,7 +106,7 @@ renderGallery = function(total) {
   $('#layout-toggle').setAttribute('aria-label', grid ? 'Zur Feedansicht wechseln' : 'Zur Rasteransicht wechseln');
   $('#layout-toggle').hidden = G.organizing;
   $('#gallery').innerHTML = S.items.length ? S.items.map((p, index) => {
-    if (p.type === 'group') return `<article class="post gallery-group" data-sort-item="${esc(p.id)}" data-drop-group="${esc(p.group_id)}">${G.organizing ? `<button class="gallery-remove" data-dissolve-group="${esc(p.group_id)}" aria-label="Gruppe auflösen: ${esc(p.name)}">−</button>` : ''}${G.organizing&&p.private?`<button class="privacy-folder-delete" data-delete-private-folder="${index}" aria-label="Ordner samt Inhalt löschen">${icon('trash')}</button>`:''}<button type="button" class="icon-button privacy-folder-button" data-folder-pin="${index}" aria-label="PIN-Schutz">${spacesLockIcon()}</button><button class="group-cover" data-drag-item="${esc(p.id)}" data-open-group="${index}" aria-label="Gruppe öffnen: ${esc(p.name)}"><span class="group-mosaic ${p.locked?'private-folder-cover':''}">${p.cover_url?`<img class="folder-public-cover" src="${esc(p.cover_url)}" alt="">`:p.locked?spacesLockIcon():p.previews.map(url => `<img src="${esc(url)}" alt="" loading="lazy" draggable="false">`).join('')}</span><span class="group-caption"><strong translate="no">${esc(p.name)}</strong><span>${p.locked?'Mit PIN entsperren':`${p.count} Bilder`}</span></span></button>${galleryOrderControls(p,index)}</article>`;
+    if (p.type === 'group') return `<article class="post gallery-group" data-sort-item="${esc(p.id)}" data-drop-group="${esc(p.group_id)}">${G.organizing ? `<button class="gallery-remove" data-dissolve-group="${esc(p.group_id)}" aria-label="Gruppe auflösen: ${esc(p.name)}">−</button>` : ''}<button class="group-cover" data-drag-item="${esc(p.id)}" data-open-group="${index}" aria-label="Gruppe öffnen: ${esc(p.name)}"><span class="group-mosaic">${p.previews.map(url => `<img src="${esc(url)}" alt="" loading="lazy" draggable="false">`).join('')}</span><span class="group-caption"><strong translate="no">${esc(p.name)}</strong><span>${p.count} Bilder</span></span></button>${galleryOrderControls(p,index)}</article>`;
     return `<article class="post" data-sort-item="${esc(p.id)}" data-drop-image="${esc(p.id)}">${G.organizing ? `<button class="gallery-remove" data-delete-image="${index}" aria-label="Bild löschen">−</button>${G.group ? `<button class="gallery-ungroup" data-ungroup-image="${index}" aria-label="Bild aus Gruppe entfernen">↗</button>` : ''}` : ''}${window.OpenGymThumbnails?.tools(p)||''}<div class="post-heading"><span class="avatar ${p.model === 'MOSS' ? '' : 'qwen-avatar'}">${p.model === 'MOSS' ? 'M' : 'Q'}</span><div class="post-identity"><strong>${esc(p.model)}</strong><span>${esc(age(p.created_at))}</span></div><button class="icon-button" data-view="${index}" aria-label="Bild vergrößern">${icon('image')}</button></div><button class="post-image" data-view="${index}" data-drag-image="${esc(p.id)}" data-drag-item="${esc(p.id)}" aria-label="Bild in voller Größe ansehen"><img src="${esc(grid&&p.thumbnail?.url?p.thumbnail.url:p.url)}" alt="${esc(p.prompt || 'Generiertes Bild')}" loading="lazy" decoding="async" draggable="false"></button>${galleryOrderControls(p,index)}<div class="post-actions"><button class="edit-action" data-edit="${index}">${icon('edit')}<span>Bearbeiten</span></button><a class="icon-button download" href="${esc(p.url)}?download=true" download aria-label="Bild herunterladen">${icon('download')}</a><a class="icon-button" href="${esc(p.meta_url)}?download=true" download aria-label="Metadaten herunterladen">${icon('info')}</a></div><div class="post-caption"><p><strong>${esc(p.model)}</strong>${esc(p.prompt || '')}</p><div class="post-meta">${esc(date(p.created_at))}</div></div></article>`;
   }).join('') : `<div class="empty">${icon('image')}<h3>${G.group ? 'Gruppe leer' : 'Keine Bilder'}</h3></div>`;
   $('#gallery-pagination').innerHTML = total ? `<button id="gallery-prev" ${S.page === 1 ? 'disabled' : ''}>← Neuere</button><span>${S.page} / ${S.pages}</span><button id="gallery-next" ${S.page === S.pages ? 'disabled' : ''}>Ältere →</button>` : '';
@@ -137,23 +120,20 @@ renderGallery = function(total) {
 };
 $('#gallery').onclick = e => {
   if (Date.now() < G.suppress || G.savingOrder || e.target.closest('.asset-thumb-tools')) return;
-  const destroy=e.target.closest('[data-delete-private-folder]');if(destroy){const item=S.items[+destroy.dataset.deletePrivateFolder];galleryConfirm('Geschützten Ordner löschen?',`„${item.name}“ und alle enthaltenen Dateien dauerhaft löschen? Dafür ist keine PIN nötig.`,'Löschen',()=>api('privacy/delete',{scope:'space:'+item.group_id}));return;}
-  const pin=e.target.closest('[data-folder-pin]');if(pin){const item=S.items[+pin.dataset.folderPin];action(()=>window.OpenGymPrivacy.manage(item.privacy_scope||'space:'+item.group_id));return;}
   const reorder=e.target.closest('[data-order-item]');
   if(reorder){action(()=>moveGalleryItem({item:reorder.dataset.orderItem,direction:Number(reorder.dataset.orderDirection)}));return;}
   const group = e.target.closest('[data-open-group]');
   if (group) {
     const item = S.items[+group.dataset.openGroup];
     action(async()=>{
-    if(!(await unlockSpaceFolder(item)))return;
-    G.group = {id:item.group_id, name:item.name,privacy_scope:item.privacy_scope,private:item.private}; S.page = 1; S.galleryRevision = ''; S.filter = 'all';
+    G.group = {id:item.group_id, name:item.name}; S.page = 1; S.galleryRevision = ''; S.filter = 'all';
     $('#gallery-filters').querySelectorAll('button').forEach(b => b.classList.toggle('selected', b.dataset.filter === 'all'));
     await loadGallery(true);}); return;
   }
   const dissolve = e.target.closest('[data-dissolve-group]');
   if (dissolve) {
     const item = S.items.find(p => p.group_id === dissolve.dataset.dissolveGroup);
-    action(async()=>{if(!(await unlockSpaceFolder(item)))return;galleryConfirm('Gruppe auflösen?', `„${item.name}“ wird aufgelöst. Alle Bilder bleiben erhalten und erscheinen wieder einzeln in der Gesamtansicht.${item.private&&item.privacy_scope?.startsWith('space:')?' Der PIN-Schutz dieses Ordners wird dabei entfernt.':''}`, 'Auflösen', () => api('gallery/group/dissolve', {id:item.group_id}));}); return;
+    galleryConfirm('Gruppe auflösen?', `„${item.name}“ wird aufgelöst. Alle Bilder bleiben erhalten und erscheinen wieder einzeln in der Gesamtansicht.`, 'Auflösen', () => api('gallery/group/dissolve', {id:item.group_id})); return;
   }
   const remove = e.target.closest('[data-delete-image]');
   if (remove) {
@@ -169,7 +149,7 @@ $('#gallery').onclick = e => {
 $('#gallery').addEventListener('contextmenu', e => { if (e.target.closest('[data-drag-item]')) e.preventDefault(); });
 $('#gallery').addEventListener('touchmove', e => { if(G.drag?.allowed)e.preventDefault(); }, {passive:false});
 $('#gallery').addEventListener('pointerdown', e => {
-  if (e.button !== 0 || e.target.closest('.gallery-remove,.gallery-ungroup,.gallery-order-controls,.privacy-folder-button,.privacy-folder-delete')) return;
+  if (e.button !== 0 || e.target.closest('.gallery-remove,.gallery-ungroup,.gallery-order-controls')) return;
   const image = e.target.closest('[data-drag-item]');
   if (!image) return;
   if(G.savingOrder)return;
@@ -235,5 +215,4 @@ function endGalleryDrag(e, cancelled = false) {
 }
 window.addEventListener('pointerup', e => endGalleryDrag(e));
 window.addEventListener('pointercancel', e => endGalleryDrag(e,true));
-document.addEventListener('opengym:privacy-lock',event=>{S.items=[];S.galleryRevision='';if(G.group?.privacy_scope===event.detail.scope){G.group=null;galleryBar.hidden=true;}$('#gallery').replaceChildren();});
 loadGallery(true);

@@ -62,14 +62,10 @@ def memory_chunks(messages, start, limit=1100):
 class Roleplay:
     def __init__(self, context, start=True):
         self.context=context; self.lock=threading.RLock()
-        self.privacy=getattr(getattr(context,'privacy',None),'vault',None)
-        self.store=ChatStore(context.data/'conversations.sqlite3',privacy=self.privacy,prefix='roleplay')
+        self.store=ChatStore(context.data/'conversations.sqlite3')
         self.chats=self.store.load();self.memories={};self.leases={};self.deleting=set()
         self.stopped=threading.Event()
         for identity,chat in self.chats.items():
-            if chat.get('_private_locked'):
-                self.memories[identity]={'through':0,'compaction':{'state':'locked'}}
-                continue
             requests=[r for r in chat_media_requests(chat) if r.get('url')]
             if requests:context.tasks.group_images('roleplay:'+identity,chat['title'],requests)
             path=self.path(identity)
@@ -101,7 +97,6 @@ class Roleplay:
     def get(self,identity):
         self.path(identity)
         if identity not in self.chats or identity in self.deleting:raise ValueError('Gespräch nicht verfügbar.')
-        if self.chats[identity].get('_private_locked'):raise ValueError('Dieses Gespräch ist gesperrt. Bitte den PIN eingeben.')
         return self.chats[identity]
 
     @staticmethod
@@ -112,18 +107,15 @@ class Roleplay:
 
     def save(self,identity):
         if identity not in self.chats or identity in self.deleting:return
-        if self.chats[identity].get('_private_locked'):return
         self.store.save(self.chats[identity])
         path=self.path(identity);temporary=path.with_suffix('.tmp')
         raw=json.dumps(self.memories[identity],ensure_ascii=False,indent=2).encode('utf-8')
-        if self.privacy and self.privacy.protected('roleplay:'+identity):self.privacy.write(path,'roleplay:'+identity,raw,'application/json')
-        else:
-            temporary.write_bytes(raw)
-            for attempt in range(4):
-                try:temporary.replace(path);break
-                except PermissionError:
-                    if attempt==3:raise
-                    time.sleep(.025*(attempt+1))
+        temporary.write_bytes(raw)
+        for attempt in range(4):
+            try:temporary.replace(path);break
+            except PermissionError:
+                if attempt==3:raise
+                time.sleep(.025*(attempt+1))
 
     def profile(self,data,previous=None):
         models=self.context.models
@@ -174,29 +166,22 @@ class Roleplay:
 
     def state(self,data):
         job=self.context.jobs.snapshot()
-        if self.privacy:job=self.privacy.filter_job(job)
         preview=job.get('preview')
         live={'url':'/api/preview?v='+preview['revision'],'revision':preview['revision'],
             'step':preview['step'],'total':preview['total']} if preview and job['active'] else None
-        scope=self.privacy.job_scope(job['id']) if self.privacy else None
-        if live and scope:live['url']+='&private='+scope
         with self.lock:
             identity=data.get('id')
             missing=bool(identity and (identity not in self.chats or identity in self.deleting))
             if missing:identity=None
-            if identity and data.get('client') and (not self.privacy or self.privacy.allowed('roleplay:'+identity)):self.touch(identity,data['client'])
-            locked=lambda ident:bool(self.privacy and not self.privacy.allowed('roleplay:'+ident))
-            is_locked=bool(identity and locked(identity))
-            chat=copy.deepcopy(self.get(identity)) if identity and not is_locked else None
-            items=[{'id':row['id'],'title':(self.privacy.label('roleplay:'+row['id']).get('public_name') or 'Geschützter Chat') if locked(row['id']) else row['title'],'updated_at':row['updated_at'],
-                'preview':'Mit PIN entsperren' if locked(row['id']) else next((m['content'][:100] for m in reversed(row['messages']) if m['content']),row['profile']['scenario'][:100]),
-                'private':bool(self.privacy and self.privacy.protected('roleplay:'+row['id'])),'locked':locked(row['id']),
-                **(self.privacy.label('roleplay:'+row['id']) if self.privacy else {}),
-                'voice_contact':None if locked(row['id']) else row['profile'].get('voice_contact'),
-                'setup_complete':True if locked(row['id']) else row['profile'].get('setup_complete',True),
-                'memory_state':'locked' if locked(row['id']) else self.memories[row['id']]['compaction']['state']}
+            if identity and data.get('client'):self.touch(identity,data['client'])
+            chat=copy.deepcopy(self.get(identity)) if identity else None
+            items=[{'id':row['id'],'title':row['title'],'updated_at':row['updated_at'],
+                'preview':next((m['content'][:100] for m in reversed(row['messages']) if m['content']),row['profile']['scenario'][:100]),
+                'voice_contact':row['profile'].get('voice_contact'),
+                'setup_complete':row['profile'].get('setup_complete',True),
+                'memory_state':self.memories[row['id']]['compaction']['state']}
                 for row in sorted(self.chats.values(),key=lambda row:row['updated_at'],reverse=True) if row['id'] not in self.deleting]
-            return {'chats':items,'chat':chat,'memory':copy.deepcopy(self.memories.get(identity)) if not is_locked else None,'locked':is_locked,
+            return {'chats':items,'chat':chat,'memory':copy.deepcopy(self.memories.get(identity)),
                 'job':{'active':job['active'],'id':job['id'],'description':job['description'],'progress':job['progress'],'preview':live},
                 'models':self.context.models.snapshot(),'missing':missing}
 
@@ -205,7 +190,6 @@ class Roleplay:
         with self.lock:
             self.path(identity)
             if identity not in self.chats or identity in self.deleting:return {'closed':True}
-            if self.privacy and not self.privacy.allowed('roleplay:'+identity):return {'closed':True}
             self.get(identity)
             self.leases.get(identity,{}).pop(data.get('client'),None)
             if len(self.chats[identity]['messages'])>self.memories[identity]['through'] and self.memories[identity]['compaction']['state'] not in ACTIVE:
@@ -216,8 +200,6 @@ class Roleplay:
 
     def delete(self,data):
         identity=data.get('id')
-        if self.privacy and self.privacy.protected('roleplay:'+str(identity)):
-            return self.context.privacy.delete('roleplay:'+identity)
         with self.context.jobs.lock,self.lock:
             chat=self.get(identity);self.deleting.add(identity)
             job_ids={chat.get('reply_job'),self.memories[identity]['compaction'].get('job_id')}
@@ -229,7 +211,6 @@ class Roleplay:
                 count=ChatAssets(self.context.root,self.context.outputs,'roleplay:'+identity).delete(chat,self.context.jobs,job_ids)
                 self.store.delete(identity)
                 self.chats.pop(identity);self.memories.pop(identity);self.leases.pop(identity,None)
-                if self.privacy:self.privacy.forget('roleplay:'+identity)
                 return {'deleted':True,'images_deleted':count}
         finally:
             with self.lock:self.deleting.discard(identity)
@@ -276,9 +257,8 @@ class Roleplay:
                     change(status='cancelled' if job.cancelled.is_set() else 'failed',error=str(error)[:200]);raise
             def cancelled():change(status='cancelled')
             try:
-                result=self.context.jobs.submit('Rollenspiel · Figurenreferenz','Geschützter Chat' if self.privacy and self.privacy.protected('roleplay:'+identity) else character['name'],0,work,lambda:None,kind='image',on_cancel=cancelled)
+                result=self.context.jobs.submit('Rollenspiel · Figurenreferenz',character['name'],0,work,lambda:None,kind='image',on_cancel=cancelled)
                 item['job_id']=result.get('submission',result)['id'];change()
-                if self.privacy:self.privacy.register_job(item['job_id'],'roleplay:'+identity)
             except Exception:
                 cancelled();raise
         return {'queued':True,'reference':copy.deepcopy(item)}
@@ -348,10 +328,9 @@ class Roleplay:
                         chat['reply_state']='idle';chat['updated_at']=time.time();self.save(identity)
 
             try:
-                result=self.context.jobs.submit('Rollenspiel','Geschützter Chat' if self.privacy and self.privacy.protected('roleplay:'+identity) else chat['title'],0,work,
+                result=self.context.jobs.submit('Rollenspiel',chat['title'],0,work,
                     lambda:release_engines(used_engines),kind='chat',on_cancel=cancelled)
                 chat['reply_job']=result.get('submission',result)['id'];self.save(identity)
-                if self.privacy:self.privacy.register_job(chat['reply_job'],'roleplay:'+identity)
             except Exception:
                 cancelled();raise
         return {'queued':True}
@@ -387,16 +366,14 @@ class Roleplay:
                 with self.lock:item.update(status='cancelled' if job.cancelled.is_set() else 'failed',error=str(error)[:200]);self.save(identity)
                 raise
         try:
-            result=self.context.jobs.submit('Rollenspiel · Sprachnachricht' if voice else 'Rollenspiel · Bild','Geschützter Chat' if self.privacy and self.privacy.protected('roleplay:'+identity) else self.chats[identity]['title'],0,work,lambda:None,kind='audio' if voice else 'image',on_cancel=cancelled)
+            result=self.context.jobs.submit('Rollenspiel · Sprachnachricht' if voice else 'Rollenspiel · Bild',self.chats[identity]['title'],0,work,lambda:None,kind='audio' if voice else 'image',on_cancel=cancelled)
             with self.lock:item['job_id']=result.get('submission',result)['id'];self.save(identity)
-            if self.privacy:self.privacy.register_job(item['job_id'],'roleplay:'+identity)
         except Exception as error:
             with self.lock:item.update(status='failed',error=str(error)[:200]);self.save(identity)
 
     def queue_memory(self,identity):
         with self.context.jobs.lock,self.lock:
             if identity not in self.chats or identity in self.deleting:return
-            if self.privacy and self.privacy.protected('roleplay:'+identity) and not self.privacy.any_key('roleplay:'+identity):return
             chat=self.get(identity);memory=self.memories[identity]
             if not self.context.enabled():return
             if self.opened(identity) or len(chat['messages'])<=memory['through'] or memory['compaction']['state'] in ACTIVE:return
@@ -433,9 +410,8 @@ class Roleplay:
                     raise
                 finally:self.context.tasks.release(model)
             try:
-                result=self.context.jobs.submit('Rollenspiel · Memory','Geschützter Chat' if self.privacy and self.privacy.protected('roleplay:'+identity) else chat['title'],0,work,lambda:None,kind='memory',on_cancel=cancelled)
+                result=self.context.jobs.submit('Rollenspiel · Memory',chat['title'],0,work,lambda:None,kind='memory',on_cancel=cancelled)
                 memory['compaction']['job_id']=result.get('submission',result)['id'];self.save(identity)
-                if self.privacy:self.privacy.register_job(memory['compaction']['job_id'],'roleplay:'+identity)
             except Exception:
                 memory['compaction']['state']='pending';self.save(identity)
                 raise
@@ -458,12 +434,9 @@ class Roleplay:
         if self.thread.is_alive() and threading.current_thread() is not self.thread:self.thread.join(2)
 
     def download(self,identity):
-        if self.privacy:self.privacy.require('roleplay:'+identity)
         with self.lock:self.get(identity);return self.path(identity)
 
     def call(self,action,data):
-        if self.privacy and data.get('id') and action not in ('state','close','delete'):
-            self.privacy.require('roleplay:'+str(data['id']))
         if action=='new':return self.new(data)
         if action=='delete':return self.delete(data)
         if action=='state':return self.state(data)

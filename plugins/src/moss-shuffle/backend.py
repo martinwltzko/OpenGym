@@ -47,9 +47,8 @@ def write_json(path,value):
 class Service:
     def __init__(self,context):
         self.context=context;self.lock=threading.RLock();self.path=context.data/'batches.sqlite3'
-        from app.privacy import get_vault
         from app.gallery_groups import GalleryGroups
-        self.vault=get_vault(context.root);self.groups=GalleryGroups(context.root/'data/opengym.sqlite3')
+        self.groups=GalleryGroups(context.root/'data/opengym.sqlite3')
         with self.connect() as db:
             db.executescript('''CREATE TABLE IF NOT EXISTS batches(
                 id TEXT PRIMARY KEY,created_at REAL NOT NULL,updated_at REAL NOT NULL,
@@ -89,13 +88,6 @@ class Service:
         with self.connect() as db:db.execute('INSERT OR REPLACE INTO images VALUES (?,?,?,?)',
             (identity,str(index),status,json.dumps(item,ensure_ascii=False)))
         return item
-
-    def scopes(self,batch):
-        scope='space:'+str(batch.get('group_id'))
-        return [scope] if batch.get('group_id') and self.vault.protected(scope) else []
-
-    def require(self,batch):
-        for scope in self.scopes(batch):self.vault.require(scope)
 
     def options(self):
         models=[]
@@ -139,8 +131,7 @@ class Service:
         return {'id':identity,'queued':True,'count':config['count']}
 
     def enqueue(self,identity,engine=None):
-        batch=self.batch(identity);self.require(batch)
-        if self.scopes(batch):raise ValueError('Bitte den PIN-Schutz des Serienordners vor dem Fortsetzen entfernen.')
+        batch=self.batch(identity)
         if batch['status'] in ACTIVE:raise ValueError('Diese Serie ist bereits eingereiht.')
         if int(batch['completed'])>=int(batch['config']['count']):raise ValueError('Diese Serie ist bereits fertig.')
         engine=engine or self.context.models.engine('text_to_image',batch['config']['model'])
@@ -184,8 +175,6 @@ class Service:
                     self.save_image(identity,index,item,'running')
                 asset=item['asset'];source=(self.context.root/'outputs'/asset).resolve()
                 if source.parent!=(self.context.root/'outputs/MOSS').resolve() or not source.is_file():raise ValueError('Das erzeugte Bild ist nicht mehr verfügbar.')
-                other=self.vault.scope_for(source)
-                if other:self.vault.require(other);raise ValueError('Bitte den PIN-Schutz vor dem Fortsetzen entfernen.')
                 metadata=json.loads(source.with_suffix('.meta').read_text(encoding='utf-8'))
                 parameters=metadata.get('parameters',{})
                 if isinstance(parameters,dict) and 'parameters' in parameters:parameters=parameters['parameters']
@@ -224,37 +213,29 @@ class Service:
             page=min(page,max(1,(total+9)//10));rows=db.execute('SELECT id FROM batches ORDER BY created_at DESC LIMIT 10 OFFSET ?',((page-1)*10,)).fetchall()
             batches=[]
             for row in rows:
-                batch=self.batch(row['id']);scopes=self.scopes(batch);locked=any(not self.vault.allowed(scope) for scope in scopes)
+                batch=self.batch(row['id'])
                 result={key:batch[key] for key in ('id','status','completed','created_at','job_id','group_id')}
-                result.update(count=batch['config']['count'],name=batch['config']['name'],private_scopes=scopes,locked=locked)
-                if locked:result.update(name='Geschützte Serie',error='')
-                else:result.update(config=batch['config'],error=batch['error'])
+                result.update(count=batch['config']['count'],name=batch['config']['name'],config=batch['config'],error=batch['error'])
                 batches.append(result)
         state=self.context.jobs.snapshot();live=None
         if state.get('active') and any(batch['job_id']==state['id'] for batch in batches):
             preview=state.get('preview');live={'id':state['id'],'description':state['description'],'progress':state['progress']}
             active=next(batch for batch in batches if batch['job_id']==state['id'])
             item=self.image(active['id'],int(active['completed']))
-            if item and not active['locked']:live.update(image_number=str(int(item['index'])+1),prompt=item['prompt'],ratio=item['ratio'],seed=item['seed'])
+            if item:live.update(image_number=str(int(item['index'])+1),prompt=item['prompt'],ratio=item['ratio'],seed=item['seed'])
             if preview:live['preview']={key:preview[key] for key in ('revision','step','total')};live['preview']['url']='/api/preview?v='+preview['revision']
         return {'items':batches,'page':page,'pages':max(1,(total+9)//10),'live':live}
 
     def results(self,data):
-        batch=self.batch(data.get('id'));self.require(batch);page=integer(data.get('page',1),'Seite')
+        batch=self.batch(data.get('id'));page=integer(data.get('page',1),'Seite')
         with self.connect() as db:
             total=db.execute("SELECT COUNT(*) FROM images WHERE batch=? AND status='completed'",(batch['id'],)).fetchone()[0]
             page=min(page,max(1,(total+23)//24))
             rows=db.execute("SELECT payload FROM images WHERE batch=? AND status='completed' ORDER BY length(ordinal) DESC,ordinal DESC LIMIT 24 OFFSET ?",(batch['id'],(page-1)*24)).fetchall()
         items=[]
         for row in rows:
-            item=json.loads(row[0]);path=self.context.outputs/item['output'];scope=self.vault.scope_for(path)
-            if scope:self.vault.require(scope)
-            items.append(item)
+            items.append(json.loads(row[0]))
         return {'items':items,'page':page,'pages':max(1,(total+23)//24),'total':total}
-
-    def privacy_jobs(self,identity):
-        try:return [self.batch(identity).get('job_id')]
-        except ValueError:return []  # Images outlive a deliberately removed history entry.
 
     def forget(self,data):
         with self.context.jobs.lock,self.lock,self.connect() as db:
@@ -310,26 +291,19 @@ class Service:
             return self.archive(identity)
 
     def archive(self,identity):
-        batch=self.batch(identity);self.require(batch)
+        batch=self.batch(identity)
         if batch['status'] in ACTIVE:raise ValueError('Bitte die Serie vor dem Export stoppen oder abschließen.')
-        # Stream ordinary ZIPs to disk; protected exports are decrypted only in memory.
-        from fastapi.responses import Response
-        private=bool(self.scopes(batch));target=self.context.outputs/(identity+'.zip')
-        buffer=io.BytesIO() if private else target.with_suffix('.zip.tmp')
+        target=self.context.outputs/(identity+'.zip');buffer=target.with_suffix('.zip.tmp')
         try:
             with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as archive,self.connect() as db:
                 for row in db.execute("SELECT payload FROM images WHERE batch=? AND status='completed' ORDER BY length(ordinal),ordinal",(identity,)):
                     item=json.loads(row[0]);path=self.context.outputs/item['output']
                     if not path.is_file():continue
-                    if self.vault.scope_for(path) and not private:raise ValueError('Bitte geschützte Bilder zuerst entsperren und einzeln exportieren.')
-                    if private:
-                        archive.writestr(path.name,self.vault.read(path));archive.writestr(path.with_suffix('.meta').name,self.vault.read(path.with_suffix('.meta')))
-                    else:archive.write(path,path.name);archive.write(path.with_suffix('.meta'),path.with_suffix('.meta').name)
+                    archive.write(path,path.name);archive.write(path.with_suffix('.meta'),path.with_suffix('.meta').name)
                 archive.writestr('batch.json',json.dumps(batch['config'],ensure_ascii=False,indent=2))
         except Exception:
-            if not private:buffer.unlink(missing_ok=True)
+            buffer.unlink(missing_ok=True)
             raise
-        if private:return Response(buffer.getvalue(),media_type='application/zip',headers={'Content-Disposition':f'attachment; filename="{identity}.zip"','Cache-Control':'no-store'})
         buffer.replace(target);return target
 
     def call(self,action,data):

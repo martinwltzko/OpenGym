@@ -56,7 +56,6 @@
     const expanded = new Set([...panel.querySelectorAll('[data-ib-details][open]')].map(node => node.dataset.ibDetails));
     $('#ib-history').innerHTML = batches.length ? batches.map(batch => {
       const done = batch.items.filter(item => item.status === 'completed').length;
-      if(batch.locked)return `<article class="card ib-batch"><header><strong>${text('Geschützter Batch','Protected batch')}</strong><button class="secondary" type="button" data-ib-unlock="${batch.id}">${text('Mit PIN entsperren','Unlock with PIN')}</button></header></article>`;
       return `<article class="card ib-batch"><header><div><strong>${new Date(batch.created_at*1000).toLocaleString(window.OpenGymI18n?.locale || 'de-DE')}</strong><span>${done}/${batch.items.length} ${text('Bilder','images')} · <span translate="no">${bridge.escape(batch.model_label)}</span></span></div><div class="ib-actions">${batch.items.some(item => item.output) ? `<a href="${bridge.download(batch.id)}" download class="icon-button" aria-label="${bridge.escape(text('Ergebnisse als ZIP herunterladen','Download results as ZIP'))}">${bridge.icon('download')}</a>` : ''}${batch.active ? `<button type="button" class="icon-button" data-ib-stop="${batch.id}" aria-label="${bridge.escape(text('Batch stoppen','Stop batch'))}">${bridge.icon('close')}</button>` : `<button type="button" class="icon-button" data-ib-delete="${batch.id}" aria-label="${bridge.escape(text('Batch löschen','Delete batch'))}">${bridge.icon('trash')}</button>`}</div></header>
         <p class="ib-prompt" translate="no">${bridge.escape(batch.prompt)}</p><details data-ib-details="${batch.id}" ${expanded.has(batch.id) || batches.length === 1 ? 'open' : ''}><summary>${text('Bilder und Ergebnisse','Images and results')}</summary><div class="ib-results">${batch.items.map((item, index) => `<div class="ib-result">${item.url ? `<button class="ib-picture" type="button" data-ib-view="${batch.id}" data-index="${index}" aria-label="${bridge.escape(text('Bild öffnen','Open image'))}"><img src="${bridge.escape(item.url)}" alt="" loading="lazy"></button>` : `<div class="ib-placeholder">${bridge.icon('image')}</div>`}<div class="ib-result-copy"><strong translate="no">${bridge.escape(item.name)}</strong><span class="ib-status-${item.status}">${statusLabel(item.status)}</span>${item.error ? `<small>${bridge.escape(item.error)}</small>` : ''}</div>${['queued','running'].includes(item.status) ? `<button type="button" class="icon-button" data-ib-stop="${batch.id}" data-index="${index}" aria-label="${bridge.escape(text('Diesen Auftrag stoppen','Stop this request'))}">${bridge.icon('close')}</button>` : ''}</div>`).join('')}</div></details></article>`;
     }).join('') : `<div class="empty"><p>${text('Noch keine Batches.','No batches yet.')}</p></div>`;
@@ -67,7 +66,7 @@
     try {
       const result = await bridge.api('history');
       // A response started before locking must never restore decrypted captions.
-      batches = result.items.map(batch=>(batch.private_scopes||[]).some(scope=>!window.OpenGymPrivacy?.hasKey(scope))?{...batch,locked:true,prompt:'',items:[]}:batch);
+      batches = result.items;
       const next = JSON.stringify(batches);
       if (next !== signature) { signature = next; renderHistory(); }
     } finally { polling = false; }
@@ -87,8 +86,6 @@
       };
       $('#ib-refresh').onclick = () => bridge.action(refresh);
       $('#ib-history').onclick = event => {
-        const unlock=event.target.closest('[data-ib-unlock]');
-        if(unlock)return bridge.action(async()=>{const batch=batches.find(row=>row.id===unlock.dataset.ibUnlock);for(const scope of batch?.private_scopes||[])if(!(await window.OpenGymPrivacy.unlock(scope)))return;await refresh();});
         const stop = event.target.closest('[data-ib-stop]');
         if (stop) return bridge.action(async () => { await bridge.api('cancel', {id:stop.dataset.ibStop,...(stop.dataset.index !== undefined ? {item:+stop.dataset.index} : {})}); await refresh(); });
         const remove = event.target.closest('[data-ib-delete]');
@@ -102,8 +99,8 @@
       zone.addEventListener('drop', event => { event.preventDefault(); zone.classList.remove('ib-drag'); bridge.action(() => upload([...event.dataTransfer.files])); });
       setInterval(() => { if (!panel.hidden && !document.hidden) bridge.action(refresh); }, 2500);
       document.addEventListener('opengym:language', () => { signature = ''; renderHistory(); updateSubmit(); });
-      document.addEventListener('opengym:privacy-change',()=>{signature='';if(!panel.hidden)bridge.action(refresh);});
-      document.addEventListener('opengym:privacy-lock',()=>{batches=[];$('#ib-history').replaceChildren();signature='';});
+
+
     },
     onOpen() { bridge.action(async () => { await loadModels(); await refresh(); }); }
   });

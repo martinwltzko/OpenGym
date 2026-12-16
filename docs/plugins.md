@@ -196,10 +196,7 @@ Jeder Lauf erhält einen benannten Spaces-Ordner. Modelloriginale bleiben flach 
 PNG-Exportkopien mit je einer `.meta` flach unter `outputs/plugins/moss-shuffle/`.
 Manuelles Umbenennen, Verschieben und Auflösen des Spaces-Ordners bleibt wie bei Image Batch erhalten.
 Die Live-Vorschau und der Abbruch nutzen OpenGyms gemeinsame Warteschlange. Der ZIP-Export erfolgt
-im Leerlauf; bei PIN-geschützten Ordnern umfasst die Verschlüsselung auch die Plugin-Kopien und
-geschützte ZIPs werden ausschließlich im RAM erzeugt.
-Vor dem Fortsetzen einer bereits PIN-geschützten Serie muss ihr Ordnerschutz entfernt werden;
-es werden keine unverschlüsselten neuen Bilder zu einem geschützten Ordner hinzugefügt.
+im Leerlauf.
 
 ## Image Batch
 
@@ -218,11 +215,7 @@ Umgruppieren oder Auflösen bleibt erhalten. Exportkopien und jeweils eine `.met
 `outputs/plugins/image-batch/`. Das Plugin bietet Vollbildansicht, ZIP-Download und eine bestätigte
 Löschung abgeschlossener Batches samt erzeugter Bilder. Hochgeladene Originaldateien bleiben erhalten.
 Nach einem Serverneustart werden offene Batch-Einträge als unterbrochen angezeigt; es startet keine
-automatische Modellarbeit. Gesperrte Chatbilder werden durch denselben Referenzschutz wie Image Edit
-abgewiesen und müssen bei Bedarf bewusst exportiert und neu hochgeladen werden.
-Der Spaces-Ordner kann nach Abschluss mit einem vierstelligen PIN geschützt werden, einschließlich
-der zugehörigen Plugin-Ausgabekopien. Geschützte ZIP-Downloads entstehen nur im RAM;
-Ausgangsbilder und der unabhängige Batch-Auftrag bleiben unverändert.
+automatische Modellarbeit.
 
 ## Dialogue Batch
 
@@ -308,8 +301,7 @@ Figuren-IDs. `context.tasks.scene(image_model, edit_model, prompt, references, j
 führt die zweistufige Generierung innerhalb eines bestehenden Queue-Auftrags aus. Plugin-Aktionen
 `setup` und `reference` lesen einen eigenen Setup-Entwurf bzw. reihen eine Figurenreferenz ein.
 Clientseitige Referenz-Dateipfade werden nicht übernommen. Referenzen und Exporte gehören dem
-Rollenspiel und werden beim Löschen mit entfernt; der PIN-Schutz umfasst auch diese Dateien.
-Bei geschützten Gesprächen werden MOSS-Zwischenbilder vor dem ersten Dateischreibzugriff verschlüsselt.
+Rollenspiel und werden beim Löschen mit entfernt.
 Die Qwen-Komposition erhält und liefert Bilder ausschließlich im Arbeitsspeicher; ihr Prozess protokolliert
 dabei keine Bilddaten. Nach Abschluss oder Abbruch werden interne Zwischenbilder entfernt.
 

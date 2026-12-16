@@ -95,7 +95,7 @@ def main():
                 "sample_rate": rate, "seconds": round(time.monotonic()-started, 2),
                 **{key: value for key, value in item.items() if key not in ("id", "preview_speakers", "preview_items", "batch_items", "model_paths")},
                 "speaker": item["speaker"] if item["mode"] == "preset" else None}
-            # Fixed-size envelope, calculated from the generated samples before encryption.
+            # Fixed-size envelope, calculated from the generated samples.
             import numpy as np
             samples=np.asarray(wavs[audio_index]);samples=np.abs(samples).reshape(len(samples),-1).max(axis=1)
             peaks=[float(part.max()) if len(part) else 0.0 for part in np.array_split(samples,42)]

@@ -6,9 +6,8 @@ from pathlib import Path
 
 
 class ChatStore:
-    def __init__(self, path, privacy=None, prefix='chat'):
+    def __init__(self, path):
         self.path = Path(path)
-        self.privacy,self.prefix=privacy,prefix
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
@@ -51,9 +50,6 @@ class ChatStore:
     def save(self, conversation):
         if conversation.get("temporary"):
             raise ValueError("Temporary conversations must never be persisted.")
-        if self.privacy and self.privacy.protected(self.prefix+':'+conversation['id']):
-            if conversation.get('_private_locked'):return
-            conversation=self.privacy.pack_chat(conversation,self.prefix)
         messages = conversation["messages"]
         metadata = {key:value for key,value in conversation.items() if key != "messages"}
         with self.connect() as db:
@@ -65,20 +61,6 @@ class ChatStore:
                 [(conversation["id"], index, message["role"], message["content"], message.get("status"),
                   json.dumps(message, ensure_ascii=False)) for index,message in enumerate(messages)])
             db.execute("DELETE FROM messages WHERE conversation_id=? AND ordinal>=?", (conversation["id"],len(messages)))
-
-    def one(self,identity,unlock=False):
-        with self.connect() as db:
-            row=db.execute('SELECT metadata FROM conversations WHERE id=?',(identity,)).fetchone()
-            if not row:raise ValueError('Gespräch nicht verfügbar.')
-            record=json.loads(row[0])
-            record['messages']=[json.loads(row[0]) for row in db.execute('SELECT payload FROM messages WHERE conversation_id=? ORDER BY ordinal',(identity,))]
-        return self.privacy.unpack_chat(record,self.prefix) if unlock and self.privacy else record
-
-    def compact_storage(self):
-        # Remove old cleartext pages and truncate SQLite's WAL after protection is enabled.
-        with self.connect() as db:
-            db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
-            db.execute('VACUUM')
 
     def deleted(self):
         with self.connect() as db:

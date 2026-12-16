@@ -29,7 +29,6 @@ class ConversationRequests:
 
     def configure(self, identity, data):
         with self.chat.jobs.lock,self.chat.lock:
-            if self.chat.privacy:self.chat.privacy.require('chat:'+str(identity))
             conversation=self.chat.conversations.get(identity)
             if not conversation:raise ValueError('Gespräch nicht verfügbar.')
             if self.chat.jobs.state['active'] and self.chat.active_conversation==identity:
@@ -95,9 +94,8 @@ class ConversationRequests:
                     self.chat._changed(identity)
                 raise
         try:
-            title='[Temporärer Chat]' if self.chat.conversations[identity].get('temporary') else 'Geschützter Chat' if self.chat.privacy and self.chat.privacy.protected('chat:'+identity) else self.chat.conversations[identity]['title']
+            title='[Temporärer Chat]' if self.chat.conversations[identity].get('temporary') else self.chat.conversations[identity]['title']
             result=self.chat.jobs.submit('Chat · Sprachnachricht' if voice else 'Chat · Bild',title,0,work,lambda:None,kind='audio' if voice else 'image',on_cancel=cancelled)
             with self.chat.lock:item['job_id']=result.get('submission',result)['id'];self.chat._changed(identity)
-            if self.chat.privacy:self.chat.privacy.register_job(item['job_id'],'chat:'+identity)
         except Exception as error:
             with self.chat.lock:item.update(status='failed',error=str(error)[:200]);self.chat._changed(identity)

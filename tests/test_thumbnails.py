@@ -121,35 +121,6 @@ class Thumbnails(unittest.TestCase):
         self.assertEqual(self.engine.calls,0)
         self.assertFalse(self.store.directory.exists())
 
-    def test_private_audio_cover_is_encrypted_before_publication_and_inherits_folder_scope(self):
-        import io
-        from app.privacy import get_vault
-        from app.privacy.crypto import MAGIC
-        from app.privacy.vault import viewer
-        from test_privacy import credentials
-        audio=self.audio();vault=get_vault(self.root);scope='space:'+'e'*32
-        _,config,key=credentials(scope);vault.create(scope,config)
-        session=viewer.set('fixture-browser')
-        try:
-            vault.grant(scope,key);vault.encrypt_file(audio,scope);vault.encrypt_file(audio.with_suffix('.meta'),scope)
-            def generate_owned(request,progress,preview=None,owner=None):
-                self.assertEqual(owner['scope'],scope)
-                image=self.outputs/'MOSS/private-cover.png';image.parent.mkdir(exist_ok=True)
-                pixels=io.BytesIO();Image.new('RGB',(3,3),'red').save(pixels,format='PNG')
-                vault.write(image,scope,pixels.getvalue(),'image/png')
-                vault.write(image.with_suffix('.meta'),scope,b'{}','application/json')
-                return [str(image)],str(image.with_suffix('.meta')),'Complete'
-            self.engine.generate_owned=generate_owned
-            result=self.service.create('ACE-Step/track.wav');self.jobs.thread.join(5)
-            self.assertEqual(self.jobs.snapshot()['phase'],'completed')
-            row=self.store.records()['ACE-Step/track.wav']
-            for path in (self.store.directory/row['file'],self.outputs/row['cover']):
-                self.assertTrue(path.read_bytes().startswith(MAGIC))
-                self.assertEqual(vault.scope_for(path),scope)
-            self.assertEqual(vault.job_scope(result['job']['id']),scope)
-            self.assertEqual(self.engine.calls,0)
-        finally:viewer.reset(session)
-
     def test_speech_inherits_speaker_portrait_without_creating_thumbnail_or_job(self):
         portrait=self.picture('Qwen-Image/ryan.png')
         contact={'id':'preset-Ryan','name':'Ryan','portrait':{'model':'Qwen-Image','file':portrait.name}}

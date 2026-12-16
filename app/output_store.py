@@ -42,9 +42,6 @@ def publish_image(source, model, parameters, workflow=None, owner=None):
     record = image_record(model, parameters, workflow)
     if owner:record['owner']=owner
     text = json.dumps(record, ensure_ascii=False, indent=2)
-    from app.privacy import get_vault
-    vault=get_vault(OUTPUT_ROOT.parent)
-    scope=owner['scope'] if owner and vault.protected(owner['scope']) else None
     try:
         if isinstance(source, Image.Image):image=source.copy()
         else:
@@ -55,15 +52,8 @@ def publish_image(source, model, parameters, workflow=None, owner=None):
                       json.dumps(parameters, ensure_ascii=False))
         if workflow is not None:
             info.add_text("prompt", json.dumps(workflow, ensure_ascii=False))
-        if scope:
-            import io
-            buffer=io.BytesIO();image.save(buffer,format='PNG',pnginfo=info)
-            vault.register_file(image_path,scope);vault.register_file(meta_path,scope)
-            temporary_image.write_bytes(vault.seal(scope,buffer.getvalue(),'image/png'))
-            temporary_meta.write_bytes(vault.seal(scope,(text+'\n').encode('utf-8'),'application/json'))
-        else:
-            image.save(temporary_image, format="PNG", pnginfo=info)
-            temporary_meta.write_text(text + "\n", encoding="utf-8")
+        image.save(temporary_image, format="PNG", pnginfo=info)
+        temporary_meta.write_text(text + "\n", encoding="utf-8")
         temporary_meta.replace(meta_path)
         temporary_image.replace(image_path)
     finally:

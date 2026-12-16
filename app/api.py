@@ -1,7 +1,6 @@
 """JSON API for the social interface, in the single model-owning backend process."""
 import json
 import re
-import secrets
 import shutil
 import subprocess
 import time
@@ -10,8 +9,8 @@ import wave
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile,Request,Response
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi import APIRouter, Body, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from gradio import Error as GradioError
 from starlette.concurrency import run_in_threadpool
 
@@ -39,13 +38,9 @@ def output_path(model, name):
 
 def media_url(path):
     path = Path(path)
-    if path.parent==OUTPUTS/'privacy-covers':return '/api/privacy/covers/'+quote(path.name)
-    from app.privacy import get_vault
-    scope=get_vault(OUTPUTS.parent).scope_for(path)
-    suffix='?private='+quote(scope) if scope else ''
     if path.parent.parent==OUTPUTS/'plugins':
-        return f'/api/media/plugins/{quote(path.parent.name)}/{quote(path.name)}'+suffix
-    return f"/api/media/{quote(path.parent.name)}/{quote(path.name)}"+suffix
+        return f'/api/media/plugins/{quote(path.parent.name)}/{quote(path.name)}'
+    return f"/api/media/{quote(path.parent.name)}/{quote(path.name)}"
 
 
 def source_path(token):
@@ -55,9 +50,6 @@ def source_path(token):
         path = output_path(model, name)
         if model == "Qwen" or path.suffix != ".png":
             raise ValueError("Choose a saved image.")
-        from app.privacy import get_vault
-        if get_vault(OUTPUTS.parent).scope_for(path):
-            raise ValueError('Geschützte Bilder bitte zuerst bewusst exportieren und anschließend als Referenz hochladen. Die Bearbeitung erstellt eine neue, ungeschützte Ausgabe.')
         return str(path)
     if token.startswith("upload:"):
         name = token[7:]
@@ -69,44 +61,7 @@ def source_path(token):
 
 
 def router(studio):
-    from app.privacy import get_vault
-    from app.privacy.vault import viewer,Locked
-    vault=get_vault(ROOT.parents[1])
-    async def private_context(request:Request,response:Response):
-        session=request.cookies.get('opengym_private_client','')
-        if not re.fullmatch('[a-f0-9]{64}',session):
-            session=secrets.token_hex(32)
-            response.set_cookie('opengym_private_client',session,httponly=True,samesite='strict',
-                secure=request.headers.get('x-forwarded-proto',request.url.scheme)=='https',path='/')
-        token=viewer.set(session)
-        try:yield
-        finally:viewer.reset(token)
-    api = APIRouter(prefix="/opengym",dependencies=[Depends(private_context)])
-
-    def secure_file(path,**options):
-        scope=vault.scope_for(path)
-        if scope:
-            try:vault.require(scope)
-            except Locked:raise HTTPException(423,'Dieses Gespräch ist gesperrt. Bitte den PIN eingeben.')
-            vault.encrypt_file(path,scope)  # fail closed if a previous migration was interrupted
-            headers=options.pop('headers',{})
-            headers.update({'Cache-Control':'no-store','X-OpenGym-Encrypted':'1','X-OpenGym-Scope':scope,'X-Content-Type-Options':'nosniff'})
-            options.pop('media_type',None)
-            return FileResponse(path,media_type='application/octet-stream',headers=headers,**options)
-        return FileResponse(path,**options)
-
-    def require_asset(asset):
-        if not isinstance(asset,str):return
-        path=(OUTPUTS/asset).resolve()
-        if not path.is_relative_to(OUTPUTS.resolve()):raise ValueError('Medium nicht verfügbar.')
-        scope=vault.scope_for(path)
-        if scope:vault.require(scope)
-
-    def require_group(identity):
-        if not identity:return
-        vault.require('space:'+identity)
-        with groups.store.connect() as db:assets=[row[0] for row in db.execute('SELECT image FROM gallery_members WHERE group_id=?',(identity,))]
-        for asset in assets:require_asset(asset)
+    api = APIRouter(prefix="/opengym")
     from app.resources import ResourceMonitor
     from app.energy import EnergyStore
     energy = EnergyStore(ROOT.parents[1] / 'data' / 'energy.sqlite3')
@@ -124,25 +79,21 @@ def router(studio):
             return action()
         except HTTPException:
             raise
-        except Locked as exc:raise HTTPException(423,str(exc)) from exc
         except (ValueError, RuntimeError, KeyError, TypeError, OSError, GradioError) as exc:
             raise HTTPException(400, str(exc).strip("'")) from exc
 
     @api.get("/state")
     def state(conversation: str | None = None):
-        job = vault.filter_job(studio.jobs.snapshot())
+        job = studio.jobs.snapshot()
         preview = job.get("preview")
         if preview:
             preview["url"] = "/api/preview?v=" + quote(preview["revision"])
-            scope=vault.job_scope(job.get('id'))
-            if scope:preview['url']+='&private='+quote(scope)
             preview.pop("image_path", None)
         # All durable outputs are presented through narrow, model-scoped media routes.
         for saved in job["results"].values():
             saved["images"] = [media_url(p) for p in saved["images"]]
             saved["files"] = [media_url(p) for p in saved["files"]]
-        from app.privacy.media import tag_media_urls
-        chat = tag_media_urls(studio.chat.snapshot(conversation),vault)
+        chat = studio.chat.snapshot(conversation)
         if chat["export_file"]:
             chat["export_file"] = media_url(chat["export_file"])
         return {"job": job, "chat": chat, "model_label": studio.chat.engine.model_label,
@@ -157,51 +108,6 @@ def router(studio):
     @api.get("/settings")
     def settings():
         return studio.settings.snapshot()
-
-    @api.post('/privacy/session/reset')
-    def private_reset():
-        session=viewer.get()
-        with vault.lock:
-            for pair in list(vault.grants):
-                if pair[0]==session:vault.grants.pop(pair)
-        return {'locked':True}
-
-    @api.get('/privacy')
-    def private_index():return studio.privacy.index()
-
-    @api.get('/privacy/chat')
-    def private_chat(scope:str):return invoke(lambda:studio.privacy.public(scope))
-
-    @api.post('/privacy/protect')
-    def private_protect(data:dict=Body(...)):
-        return invoke(lambda:studio.privacy.protect(data.get('scope'),data.get('config'),data.get('key'),data.get('presentation')))
-
-    @api.post('/privacy/presentation')
-    def private_presentation(data:dict=Body(...)):
-        return invoke(lambda:studio.privacy.presentation(data.get('scope'),data.get('presentation')))
-
-    @api.post('/privacy/failure')
-    def private_failure(data:dict=Body(...)):
-        return invoke(lambda:studio.privacy.failure(data.get('scope')))
-
-    @api.post('/privacy/delete')
-    def private_delete(data:dict=Body(...)):
-        return invoke(lambda:studio.privacy.delete(data.get('scope')))
-
-    @api.get('/privacy/covers/{name}')
-    def private_cover(name:str):
-        path=invoke(lambda:studio.privacy.management.cover_file(name))
-        return FileResponse(path,media_type='image/webp',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
-
-    @api.post('/privacy/unlock')
-    def private_unlock(data:dict=Body(...)):
-        return invoke(lambda:studio.privacy.unlock(data.get('scope'),data.get('key')))
-
-    @api.post('/privacy/lock')
-    def private_lock(data:dict=Body(...)):return invoke(lambda:studio.privacy.lock(data.get('scope')))
-
-    @api.post('/privacy/unprotect')
-    def private_unprotect(data:dict=Body(...)):return invoke(lambda:studio.privacy.unprotect(data.get('scope')))
 
     @api.get('/energy')
     def energy_status():
@@ -230,12 +136,11 @@ def router(studio):
     def plugin_download(identity: str, token: str):
         path=invoke(lambda: studio.plugins.active(identity)['service'].download(token))
         if isinstance(path,Response):return path
-        return secure_file(path,filename=path.name)
+        return FileResponse(path,filename=path.name)
 
     @api.post("/plugins/{identity}/{action}")
     def plugin_action(identity: str, action: str, data: dict = Body(default={})):
-        from app.privacy.media import tag_media_urls
-        return invoke(lambda: tag_media_urls(studio.plugins.active(identity)['service'].call(action,data),vault))
+        return invoke(lambda: studio.plugins.active(identity)['service'].call(action,data))
 
     @api.post("/settings/credential")
     def settings_credential(data: dict = Body(...)):
@@ -298,17 +203,14 @@ def router(studio):
     def gallery_library(model="all", group=None):
         from app.gallery import scan
         records = scan()
-        folders = [studio.privacy.folders.decorate(folder) for folder in groups.snapshot()]
-        hidden={asset for folder in folders if folder.get('locked') for asset in folder['images']}
-        records=[row for row in records if row[0].parent.name+'/'+row[0].name not in hidden and (not vault.scope_for(row[0]) or vault.allowed(vault.scope_for(row[0])))]
+        folders = groups.snapshot()
         if model in ("MOSS", "Qwen Image"):
             records = [record for record in records if record[1] == model]
         visible_ids={path.parent.name+'/'+path.name for path,_,_,_ in records}
         for folder in folders:folder['images']=[image for image in folder['images'] if image in visible_ids]
-        folders=[folder for folder in folders if folder['images'] or (folder.get('private') and folder.get('kind','images')=='images')]
+        folders=[folder for folder in folders if folder['images']]
         membership = {image: folder["id"] for folder in folders for image in folder["images"]}
         active = next((folder for folder in folders if folder["id"] == group), None)
-        if active and active.get('locked'):raise Locked()
         # A group dissolved on another device returns its viewer to the total view.
         group = active["id"] if active else None
         visible = [r for r in records if (membership.get(r[0].parent.name+"/"+r[0].name) == group
@@ -316,7 +218,7 @@ def router(studio):
         items = []
         for path, label, stamp, size in visible:
             try:
-                metadata = vault.json(path.with_suffix('.meta'))
+                metadata = json.loads(path.with_suffix('.meta').read_text(encoding='utf-8'))
                 parameters = metadata.get("parameters", {})
                 parameters = parameters.get("parameters", parameters)
             except (OSError, ValueError, AttributeError):
@@ -331,11 +233,10 @@ def router(studio):
             by_id = {r[0].parent.name+"/"+r[0].name:r for r in records}
             for folder in folders:
                 images = [by_id[i] for i in folder["images"] if i in by_id]
-                if images or folder.get('private'):
+                if images:
                     items.append({"id": "group:"+folder["id"], "type": "group", "group_id": folder["id"],
-                        "name": folder["name"], "count": len(images), "created_at": max(folder["created_at"], max((r[2]/1e9 for r in images),default=0)),
-                        "private":folder.get('private',False),"locked":folder.get('locked',False),"public_name":folder.get('public_name'),"cover_url":folder.get('cover_url'),"privacy_scope":folder['privacy_scope'],"privacy_scopes":folder.get('privacy_scopes',[]),
-                        "previews": [] if folder.get('locked') else [media_url(r[0]) for r in images[:4]]})
+                        "name": folder["name"], "count": len(images), "created_at": max(folder["created_at"], max(r[2]/1e9 for r in images)),
+                        "previews": [media_url(r[0]) for r in images[:4]]})
         thumbnails.decorate(items)
         items = groups.ordered(items, group)
         return items, records, folders, active
@@ -348,18 +249,17 @@ def router(studio):
         pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
         page = min(pages, max(1, page))
         return {"items": items[(page-1)*PAGE_SIZE:page*PAGE_SIZE], "page": page, "pages": pages, "total": total,
-                "total_images": len(records), "group": {key:active.get(key) for key in ('id','name','private','locked','privacy_scope','privacy_scopes')} if active else None,
+                "total_images": len(records), "group": {key:active.get(key) for key in ('id','name')} if active else None,
                 "revision": str([(str(p), stamp, size) for p, _, stamp, size in records])+str(folders)+str([(item["id"],item.get("thumbnail")) for item in items])}
 
     @api.post('/thumbnails')
     def create_thumbnail(data: dict = Body(...)):
-        invoke(lambda:require_asset(data.get('asset')))
         return invoke(lambda: thumbnails.create(data.get('asset'), data.get('model')))
 
     @api.get('/thumbnails/{token}')
     def get_thumbnail(token: str, download: bool = False):
         path, name = invoke(lambda: thumbnails.store.file(token))
-        return secure_file(path, media_type='image/webp', filename=name if download else None,
+        return FileResponse(path, media_type='image/webp', filename=name if download else None,
                             headers={'Cache-Control':'private, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'})
 
     @api.post("/gallery/order")
@@ -394,47 +294,31 @@ def router(studio):
         def library():
             from app.voice_contacts import contacts
             speakers = contacts() if kind == 'speech' else []
-            return snapshot(kind, group, studio.audio, groups, media_url, thumbnails=thumbnails, privacy=studio.privacy.folders,
+            return snapshot(kind, group, studio.audio, groups, media_url, thumbnails=thumbnails,
                             contacts={contact['id']:contact for contact in speakers}, speaker=speaker)
         return invoke(library)
 
     @api.post("/gallery/group")
     def gallery_group(data: dict = Body(...)):
-        invoke(lambda:(require_asset(data.get('image')),require_asset(data.get('target_image')),require_group(data.get('target_group'))))
-        invoke(lambda:(studio.privacy.folders.mutable(asset=data.get('image')),studio.privacy.folders.mutable(asset=data.get('target_image')) if data.get('target_image') else None,studio.privacy.folders.mutable(identity=data.get('target_group')) if data.get('target_group') else None))
         return invoke(lambda: groups.combine(data.get("image"), data.get("target_image"), data.get("target_group")))
 
     @api.post("/gallery/group/rename")
     def gallery_group_rename(data: dict = Body(...)):
-        invoke(lambda:require_group(data.get('id')))
-        if vault.protected('space:'+str(data.get('id'))):
-            invoke(lambda:studio.privacy.folders.rename(data.get('id'),data.get('name')))
-            return {'renamed':True}
-        with groups.store.connect() as db:
-            members=[row[0] for row in db.execute('SELECT image FROM gallery_members WHERE group_id=?',(data.get('id'),))]
-        if any(vault.scope_for(OUTPUTS/member) for member in members):
-            raise HTTPException(400,'Gruppen geschützter Bilder behalten einen neutralen Namen. Den Chat kannst du über seinen Titel verwalten.')
         invoke(lambda: groups.rename(data.get("id"), data.get("name")))
         return {"renamed": True}
 
     @api.post("/gallery/group/dissolve")
     def gallery_group_dissolve(data: dict = Body(...)):
-        invoke(lambda:require_group(data.get('id')))
-        if vault.protected('space:'+str(data.get('id'))):
-            invoke(lambda:studio.privacy.folders.unprotect('space:'+data['id']))
         invoke(lambda: groups.dissolve(data.get("id")))
         return {"dissolved": True}
 
     @api.post("/gallery/group/remove")
     def gallery_group_remove(data: dict = Body(...)):
-        invoke(lambda:require_asset(data.get('image')))
-        invoke(lambda:studio.privacy.folders.mutable(asset=data.get('image')))
         invoke(lambda: groups.remove(data.get("image")))
         return {"removed": True}
 
     @api.post("/gallery/delete")
     def gallery_delete(data: dict = Body(...)):
-        invoke(lambda:require_asset(data.get('image')))
         invoke(lambda: groups.delete_image(data.get("image")))
         invoke(lambda: thumbnails.store.remove(data.get('image')))
         return {"deleted": True}
@@ -446,13 +330,13 @@ def router(studio):
             raise HTTPException(404,'Plugin export unavailable')
         folder=(OUTPUTS/'plugins'/identity).resolve();path=(folder/name).resolve()
         if path.parent!=folder or not path.is_file():raise HTTPException(404,'Plugin export unavailable')
-        return secure_file(path,filename=name if download or path.suffix in ('.zip','.csv','.json','.meta') else None,
+        return FileResponse(path,filename=name if download or path.suffix in ('.zip','.csv','.json','.meta') else None,
             headers={'X-Content-Type-Options':'nosniff'})
 
     @api.get("/media/{model}/{name}")
     def media(model: str, name: str, download: bool = False):
         path = output_path(model, name)
-        return secure_file(path, filename=path.name if download else None,
+        return FileResponse(path, filename=path.name if download else None,
                             headers={"X-Content-Type-Options": "nosniff"})
 
     @api.get("/preview")
@@ -460,18 +344,10 @@ def router(studio):
         current = studio.jobs.preview_frame(v)
         if not current:
             raise HTTPException(404, "No active preview")
-        scope=vault.job_scope(current.get('job_id'))
-        if scope:invoke(lambda:vault.require(scope))
         path = Path(current["image_path"]).resolve()
         allowed = [ROOT / "cache" / "live-previews", ROOT.parents[1] / "inference/Qwen-Image" / "cache" / "live-previews"]
         if not any(path.is_relative_to(folder.resolve()) for folder in allowed) or not path.is_file():
             raise HTTPException(404, "Preview unavailable")
-        if scope:
-            import mimetypes
-            from app.privacy.crypto import MAGIC
-            raw=path.read_bytes()
-            return Response(raw if raw.startswith(MAGIC) else vault.seal(scope,raw,mimetypes.guess_type(path.name)[0] or 'image/jpeg'),media_type='application/octet-stream',
-                headers={'Cache-Control':'no-store','X-OpenGym-Encrypted':'1','X-OpenGym-Scope':scope})
         return FileResponse(path, headers={"Cache-Control": "no-store"})
 
     @api.get("/input/{name}")

@@ -121,15 +121,6 @@ function renderChatRequests(chat){
   OpenGymChatVoice.populate(chatRequestSettings,profile.voice_contact);
 }
 renderChat = function(chat, force = false) {
-  if(chat.private&&!window.OpenGymPrivacy?.hasKey('chat:'+chat.current)){chat.locked=true;chat.messages=[];chat.requests_profile=null;chat.export_file=null;chat.detail='';}
-  for(const item of chat.conversations||[])if(item.private&&!window.OpenGymPrivacy?.hasKey('chat:'+item.id)){item.locked=true;item.voice_contact=null;item.title=item.public_name||'Geschützter Chat';item.preview='Mit PIN entsperren';}
-  if(chat.locked){
-    chatRequestsDirty=false;chatRequestsIdentity=null;chatRequestsSignature='';
-    $('#chat-messages').replaceChildren();$('#chat-input').value='';
-    $('#chat-preferences')?.close();$('#chat-instruct-model').replaceChildren();$('#chat-image-model').replaceChildren();
-    if(document.body.classList.contains('conversation-open')&&S.tab==='dms')showDmList();
-    force=true;
-  }
   const wasAtEnd=$('#chat-messages').scrollHeight-$('#chat-messages').scrollTop-$('#chat-messages').clientHeight<90;
   const voicePlayers=OpenGymChatVoice.capture($('#chat-messages'));
   baseRenderChat(chat, force);
@@ -204,8 +195,6 @@ $('#conversation-list').onclick = e => {
   if (remove) { confirmDeleteChat(remove.dataset.deleteChat); return; }
   const row = e.target.closest('[data-conversation]');
   if (row) action(async () => {
-    const selected=S.state.chat.conversations.find(c=>c.id===row.dataset.conversation);
-    if(selected?.locked&&!(await window.OpenGymPrivacy.unlock('chat:'+selected.id)))return;
     S.conversation = row.dataset.conversation;
     sessionStorage.setItem('opengym.conversation', S.conversation);
     S.chatRevision = '';
@@ -217,22 +206,6 @@ $('#conversation-list').addEventListener('pointerdown', e => {
   const row = e.target.closest('.conversation-row');
   if (!row || e.pointerType === 'mouse') return;
   swipe = {row, x: e.clientX, y: e.clientY, dx: 0, horizontal: false};
-});
-document.addEventListener('opengym:privacy-change',()=>{S.chatRevision='';conversationSignature='';poll(true);if(S.tab==='gallery')loadGallery(true);});
-document.addEventListener('opengym:privacy-lock',event=>{
-  if(event.detail.scope.startsWith('chat:')){
-    const identity=event.detail.scope.slice(5),item=S.state?.chat.conversations.find(row=>row.id===identity);
-    if(item){item.locked=true;item.voice_contact=null;item.title=item.public_name||'Geschützter Chat';item.preview='Mit PIN entsperren';}
-    const row=document.querySelector(`[data-conversation="${identity}"]`);
-    if(row){row.querySelector('strong').textContent=item?.public_name||'Geschützter Chat';row.querySelector('.conversation-copy>span').textContent='Mit PIN entsperren';}
-  }
-  if(event.detail.scope==='chat:'+S.state?.chat.current){
-    chatRequestsDirty=false;chatRequestsIdentity=null;chatRequestsSignature='';
-    $('#chat-messages').replaceChildren();$('#chat-input').value='';$('#chat-preferences')?.close();
-    if(S.state?.chat){S.state.chat.messages=[];S.state.chat.requests_profile=null;S.state.chat.detail='';}
-    showDmList();
-  }
-  $('#gallery').replaceChildren();$('#queue-content').replaceChildren();
 });
 $('#conversation-list').addEventListener('pointermove', e => {
   if (!swipe) return;

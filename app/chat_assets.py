@@ -37,7 +37,7 @@ class ChatAssets:
 
     @staticmethod
     def owner(scope, token):
-        if not re.fullmatch(r'(?:chat|roleplay|space):[0-9a-f]{32}',scope) or not re.fullmatch('[0-9a-f]{32}',token):
+        if not re.fullmatch(r'(?:chat|roleplay):[0-9a-f]{32}',scope) or not re.fullmatch('[0-9a-f]{32}',token):
             raise ValueError('Ungültiger Bildbesitzer.')
         return {'scope':scope,'token':token}
 

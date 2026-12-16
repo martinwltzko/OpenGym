@@ -6,7 +6,7 @@
     hint:['Kurze, natürliche Sprachnachrichten bis 30 Sekunden – nur auf Wunsch. Die Sprechweise wählt das Modell, sofern du sie nicht vorgibst.','Short, natural voice notes up to 30 seconds, only on request. The model chooses the delivery unless you specify it.'],
     clone:['Geklonte Stimmen übernehmen die Sprechweise der Referenzaufnahme. Freie Regieanweisungen unterstützt Qwen nur bei vorhandenen Stimmen.','Cloned voices inherit the reference recording’s delivery. Qwen supports free delivery instructions for preset voices.'],
     queued:['Sprachnachricht eingereiht','Voice note queued'],running:['Sprachnachricht entsteht …','Creating voice note …'],failed:['Sprachnachricht fehlgeschlagen','Voice note failed'],
-    cancelled:['Abgebrochen','Cancelled'],interrupted:['Unterbrochen','Interrupted'],stop:['Stoppen','Stop'],voice:['Sprachnachricht','Voice note'],play:['Abspielen','Play'],pause:['Pausieren','Pause'],seek:['Spulen','Seek'],playError:['Audio konnte nicht abgespielt werden. Erneut versuchen.','Could not play audio. Try again.'],unlock:['Audio wird entschlüsselt. Bitte kurz warten oder den Chat entsperren.','Decrypting audio. Please wait or unlock the chat.'],text:['Transkribieren','Transcribe'],delivery:['Sprechweise','Delivery'],error:['Sprecherprofile konnten nicht geladen werden.','Could not load speaker profiles.']};
+    cancelled:['Abgebrochen','Cancelled'],interrupted:['Unterbrochen','Interrupted'],stop:['Stoppen','Stop'],voice:['Sprachnachricht','Voice note'],play:['Abspielen','Play'],pause:['Pausieren','Pause'],seek:['Spulen','Seek'],playError:['Audio konnte nicht abgespielt werden. Erneut versuchen.','Could not play audio. Try again.'],text:['Transkribieren','Transcribe'],delivery:['Sprechweise','Delivery'],error:['Sprecherprofile konnten nicht geladen werden.','Could not load speaker profiles.']};
   const lang=()=>root.document?.documentElement.lang==='en'?1:0;
   const t=key=>(words[key]||[key,key])[lang()];
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -92,7 +92,7 @@
   function notice(audio,text){const node=audio.closest?.('.chat-voice-note')?.querySelector('.voice-player-error');if(node){node.textContent=text;node.hidden=!text;}}
   async function legacyWaveform(audio){
     if(audio.dataset.hasWaveform||audio.dataset.waveLoading)return;
-    const src=audio.getAttribute('src');if(!src||(!src.startsWith('blob:')&&src.includes('private=')))return;
+    const src=audio.getAttribute('src');if(!src)return;
     const Context=root.OfflineAudioContext||root.webkitOfflineAudioContext;if(!Context)return;
     audio.dataset.waveLoading='true';
     try{
@@ -124,7 +124,7 @@
       const button=event.target.closest('[data-voice-play]');if(!button)return;
       const audio=button.closest('.chat-voice-note').querySelector('audio');bind(audio);
       if(!audio.paused){audio.pause();return;}
-      if(!audio.getAttribute('src')){notice(audio,t('unlock'));return;}
+      if(!audio.getAttribute('src'))return;
       root.document.querySelectorAll('audio[data-voice-id]').forEach(other=>{if(other!==audio)other.pause();});
       try{notice(audio,'');if(audio.ended)audio.currentTime=0;await audio.play();legacyWaveform(audio);}catch{notice(audio,t('playError'));}
     });

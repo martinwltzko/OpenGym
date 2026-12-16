@@ -4,9 +4,6 @@
   'use strict';
   const entries = `
 Ordner samt Inhalt löschen|Ordner samt Inhalt löschen|Delete folder and contents
-Geschützten Ordner löschen?|Geschützten Ordner löschen?|Delete protected folder?
-Geschützter Ordner|Geschützter Ordner|Protected folder
-PIN-Schutz|PIN-Schutz|PIN protection
 Bilder auswählen|Bilder auswählen|Choose images
 Ein eigener Auftrag pro Bild · bis zu 20 Bilder|Ein eigener Auftrag pro Bild · bis zu 20 Bilder|One separate request per image · up to 20 images
 Bearbeitungsmodell|Bearbeitungsmodell|Editing model

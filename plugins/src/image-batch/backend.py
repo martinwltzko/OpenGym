@@ -19,8 +19,6 @@ SIZES = {768, 1024, 1280, 1536}
 class Service:
     def __init__(self, context):
         self.context = context
-        from app.privacy import get_vault
-        self.vault = get_vault(context.root)
         self.lock = threading.RLock()
         self.path = context.data / 'batches.json'
         self.inputs = context.data / 'inputs'
@@ -65,19 +63,13 @@ class Service:
             rows = copy.deepcopy(sorted(self.batches.values(), key=lambda b: b['created_at'], reverse=True))
         for batch in rows:
             batch['active'] = any(item['status'] in PENDING for item in batch['items'])
-            scopes=list(dict.fromkeys(scope for item in batch['items'] if item.get('asset') and (scope:=self.vault.scope_for(self.context.root/'outputs'/item['asset']))))
-            batch['private_scopes']=scopes
-            batch['locked']=any(not self.vault.allowed(scope) for scope in scopes)
-            if batch['locked']:
-                batch.update(prompt='Geschützter Batch',items=[])
-                continue
             for item in batch['items']:
                 item.pop('input', None)
         return {'items': rows}
 
     @staticmethod
     def resolve_source(token):
-        # Same allowlist and protected-image checks as the ordinary Image Edit app.
+        # Same allowlist as the ordinary Image Edit app.
         from app.api import source_path
         return Path(source_path(token))
 
@@ -139,7 +131,7 @@ class Service:
                     self.change(batch_id, index, job_id=state.get('submission', state)['id'])
             return {'id': batch_id, 'queued': len(images)}
         except Exception:
-            # Only unadmitted private input copies are discarded; source files stay intact.
+            # Only unadmitted input copies are discarded; source files stay intact.
             if batch_id not in self.batches:
                 for path in prepared:
                     path.unlink(missing_ok=True)
@@ -214,8 +206,7 @@ class Service:
                     if not original.is_relative_to(outputs) or original.suffix != '.png':
                         raise ValueError('Ungültige Bildausgabe.')
                     if original.is_file():
-                        self.vault.require(self.vault.scope_for(original)) if self.vault.scope_for(original) else None
-                        meta = self.vault.json(original.with_suffix('.meta'))
+                        meta = json.loads(original.with_suffix('.meta').read_text(encoding='utf-8'))
                         if meta.get('plugin_batch', {}) != {'plugin': self.context.id, 'batch': identity, 'index': batch['items'].index(item)}:
                             raise ValueError('Die Bildzuordnung wurde geändert; das Original bleibt erhalten.')
                         paths.append(original)
@@ -249,22 +240,6 @@ class Service:
     def download(self, identity):
         with self.lock:
             batch = copy.deepcopy(self.batch(identity))
-            paths=[self.context.outputs/item['output'] for item in batch['items'] if item.get('output')]
-            if any(self.vault.scope_for(path) for path in paths):
-                import io
-                from fastapi.responses import Response
-                # Explicit export only: decrypt in RAM and never cache a clear ZIP on disk.
-                buffer=io.BytesIO()
-                with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as bundle:
-                    for index,item in enumerate(batch['items'],1):
-                        if not item.get('output'):continue
-                        path=self.context.outputs/item['output']
-                        if path.is_file():
-                            bundle.writestr(f'{index:02d}.png',self.vault.read(path))
-                            bundle.writestr(f'{index:02d}.meta',self.vault.read(path.with_suffix('.meta')))
-                    bundle.writestr('batch.json',json.dumps(batch,ensure_ascii=False,indent=2))
-                return Response(buffer.getvalue(),media_type='application/zip',headers={
-                    'Content-Disposition':f'attachment; filename="{identity}.zip"','Cache-Control':'no-store'})
             target = self.context.outputs / (identity + '.zip')
             with zipfile.ZipFile(target.with_suffix('.zip.tmp'), 'w', zipfile.ZIP_DEFLATED) as bundle:
                 for index, item in enumerate(batch['items'], 1):

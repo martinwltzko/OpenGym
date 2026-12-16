@@ -1,1 +1,1 @@
-{"api_version":1,"id":"roleplay","name":"Rollenspiel","version":"1.2.0","description":"Geschichten mit Figurenreferenzen, Szenenbildern, JSON-Gedächtnis und optionalem PIN-Schutz.","group":"chat","entry":"backend.py","script":"ui.js","style":"ui.css"}
+{"api_version":1,"id":"roleplay","name":"Rollenspiel","version":"1.2.0","description":"Geschichten mit Figurenreferenzen, Szenenbildern und JSON-Gedächtnis.","group":"chat","entry":"backend.py","script":"ui.js","style":"ui.css"}

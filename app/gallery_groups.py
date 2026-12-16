@@ -36,10 +36,7 @@ class GalleryGroups:
                 CREATE TABLE IF NOT EXISTS gallery_batch_assets (
                     image TEXT PRIMARY KEY, scope TEXT NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS gallery_private_groups(group_id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'images');
             """)
-            if 'kind' not in [row[1] for row in db.execute('PRAGMA table_info(gallery_private_groups)')]:
-                db.execute("ALTER TABLE gallery_private_groups ADD COLUMN kind TEXT NOT NULL DEFAULT 'images'")
 
     def snapshot(self):
         with self.store.connect() as db:
@@ -53,9 +50,6 @@ class GalleryGroups:
             raise ValueError('Ungültiges Gespräch für die Bildgruppe.')
         if self.kind(self.validate_image(image))!='images':raise ValueError('Bitte ein Bild wählen.')
         title=str(title).strip()[:80] or 'Chat'
-        from app.privacy import get_vault
-        vault=get_vault(self.store.path.parent.parent if self.store.path.parent.name=='data' else self.store.path.parent)
-        if vault.protected(scope):title='Geschützter Chat'
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             if db.execute('SELECT 1 FROM gallery_chat_assets WHERE image=?',(image,)).fetchone():return
@@ -78,8 +72,7 @@ class GalleryGroups:
         from app.paths import OUTPUTS
         path=(OUTPUTS/asset).resolve()
         if path.parent!=(OUTPUTS/'TTS').resolve() or not path.is_file():raise ValueError('Sprachnachricht nicht verfügbar.')
-        from app.privacy import get_vault
-        vault=get_vault(OUTPUTS.parent);title='Geschützter Chat' if vault.protected(scope) else str(title).strip()[:80] or 'Chat'
+        title=str(title).strip()[:80] or 'Chat'
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             if db.execute('SELECT 1 FROM gallery_chat_assets WHERE image=?',(asset,)).fetchone():return
@@ -167,8 +160,7 @@ class GalleryGroups:
             raise ValueError("Medium nicht verfügbar.")
         if path.suffix == ".wav":
             try:
-                from app.privacy import get_vault
-                metadata = get_vault(OUTPUTS.parent).json(path.with_suffix('.meta'))
+                metadata = json.loads(path.with_suffix('.meta').read_text(encoding='utf-8'))
                 if metadata.get("is_preview"):
                     raise ValueError("Stimmen-Hörproben werden über das Stimmenprofil verwaltet.")
             except (OSError, json.JSONDecodeError):
@@ -179,9 +171,7 @@ class GalleryGroups:
     def kind(path):
         if path.suffix == ".png": return "images"
         if path.parent.name == "TTS": return "speech"
-        from app.privacy import get_vault
-        from app.paths import OUTPUTS
-        data = get_vault(OUTPUTS.parent).json(path.with_suffix('.meta'))
+        data = json.loads(path.with_suffix('.meta').read_text(encoding='utf-8'))
         if data.get('schema')=='opengym.voice.v1':return 'speech'
         return "sound" if data["parameters"].get("mode") == "sound_effects" else "music"
 
@@ -212,7 +202,7 @@ class GalleryGroups:
                 raise ValueError("Wähle ein Zielmedium oder eine Gruppe.")
             for member in [image, target_image] if target_image else [image]:
                 db.execute("INSERT INTO gallery_members VALUES (?,?) ON CONFLICT(image) DO UPDATE SET group_id=excluded.group_id", (member, identity))
-            db.execute("DELETE FROM gallery_groups WHERE id NOT IN (SELECT group_id FROM gallery_members) AND id NOT IN (SELECT group_id FROM gallery_private_groups)")
+            db.execute("DELETE FROM gallery_groups WHERE id NOT IN (SELECT group_id FROM gallery_members)")
         return {"id": identity}
 
     def rename(self, identity, name):
@@ -231,7 +221,7 @@ class GalleryGroups:
     def remove(self, image):
         with self.store.connect() as db:
             db.execute("DELETE FROM gallery_members WHERE image=?", (image,))
-            db.execute("DELETE FROM gallery_groups WHERE id NOT IN (SELECT group_id FROM gallery_members) AND id NOT IN (SELECT group_id FROM gallery_private_groups)")
+            db.execute("DELETE FROM gallery_groups WHERE id NOT IN (SELECT group_id FROM gallery_members)")
 
     def delete_image(self, image):
         path = self.validate_image(image)

@@ -30,12 +30,10 @@ class PreviewIdentity(unittest.TestCase):
             self.assertIsNone(jobs.preview_frame(first))
             self.assertIsNone(jobs.preview_frame('unknown'))
 
-    def test_http_serves_exact_revision_and_checks_its_own_job_privacy(self):
+    def test_http_serves_exact_revision(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from app import api
-        from app.privacy import get_vault
-        from test_privacy import credentials
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);jobs=StudioJobs(root/'jobs.json')
             folder=root/'inference/MOSS/cache/live-previews/synthetic';folder.mkdir(parents=True)
@@ -51,10 +49,6 @@ class PreviewIdentity(unittest.TestCase):
                     self.assertEqual(browser.get('/opengym/preview',params={'v':revision}).content,first.read_bytes())
                     self.assertEqual(browser.get('/opengym/preview').content,second.read_bytes())
                     self.assertEqual(browser.get('/opengym/preview?v=missing').status_code,404)
-                    scope='space:'+'a'*32;_,config,_=credentials(scope)
-                    vault=get_vault(root);vault.create(scope,config);vault.register_job('first-job',scope)
-                    self.assertEqual(browser.get('/opengym/preview',params={'v':revision}).status_code,423)
-                    self.assertEqual(browser.get('/opengym/preview').content,second.read_bytes())
 
 
 if __name__=='__main__':unittest.main()

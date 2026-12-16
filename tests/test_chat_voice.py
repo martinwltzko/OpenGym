@@ -18,12 +18,7 @@ from app.chat_assets import ChatAssets
 from app.gallery_groups import GalleryGroups
 from app.jobs import StudioJobs
 from app.model_tasks import ModelTasks
-from app.privacy import get_vault
-from app.privacy.crypto import MAGIC,open_envelope
-from app.privacy.service import PrivacyService
-from app.privacy.vault import viewer
 from app.voice_output import publish_voice
-from test_privacy import credentials
 
 ROOT=Path(__file__).resolve().parents[1]
 VOICE={'type':'voice','text':'Guten Morgen.','instruct':'Warm und ruhig sprechen.','language':'German'}
@@ -146,29 +141,18 @@ class VoiceNotes(unittest.TestCase):
             contact.return_value['profile']='../other'
             with self.assertRaises(ValueError):request_for_contact(profile,VOICE,root)
 
-    def test_protected_wav_is_sealed_before_first_write_and_chat_export_is_sealed(self):
+    def test_voice_note_is_grouped_and_exported_to_its_conversation(self):
         for prefix in ['chat','roleplay']:
             with self.subTest(prefix=prefix),tempfile.TemporaryDirectory() as temp:
-                root=Path(temp);scope=prefix+':'+'a'*32;token='b'*32;owner=ChatAssets.owner(scope,token);vault=get_vault(root)
-                key,config,_=credentials(scope);vault.create(scope,config)
-                original_write=Path.write_bytes;writes=[]
-                def write(path,data):
-                    if path.suffix=='.part':writes.append(data);self.assertTrue(data.startswith(MAGIC))
-                    return original_write(path,data)
-                with patch.object(Path,'write_bytes',write):
-                    path=publish_voice(wav(),{'text':'VOICE_FIXTURE_SECRET'},root/'outputs/TTS',owner=owner,root=root)
-                self.assertEqual(len(writes),2);self.assertEqual(open_envelope(path.read_bytes(),scope,key),wav())
-                self.assertNotIn(b'VOICE_FIXTURE_SECRET',path.with_suffix('.meta').read_bytes())
-                with patch('app.paths.OUTPUTS',root/'outputs'):
-                    group=GalleryGroups(root/'data/opengym.sqlite3').assign_voice(scope,'Secret title','TTS/'+path.name)
-                self.assertTrue(group)
+                root=Path(temp);scope=prefix+':'+'a'*32;token='b'*32;owner=ChatAssets.owner(scope,token)
+                path=publish_voice(wav(),{'text':'Fixture'},root/'outputs/TTS',owner=owner,root=root)
+                self.assertEqual(path.read_bytes(),wav());self.assertEqual(json.loads(path.with_suffix('.meta').read_text(encoding='utf-8'))['owner'],owner)
                 export=root/('outputs/Qwen' if prefix=='chat' else 'outputs/plugins/roleplay');export.mkdir(parents=True)
-                tasks=ModelTasks(SimpleNamespace(root=root,outputs=export,id=prefix,models=SimpleNamespace(engine=lambda *args:SimpleNamespace(installed=lambda:True,supports_private_voice=True,generate=lambda request,job:{'path':str(path),'clips':[{'metadata':{'duration':.1}}]},unload=lambda:None)),prepare=lambda engine:None))
+                tasks=ModelTasks(SimpleNamespace(root=root,outputs=export,id=prefix,models=SimpleNamespace(engine=lambda *args:SimpleNamespace(installed=lambda:True,generate=lambda request,job:{'path':str(path),'clips':[{'metadata':{'duration':.1}}]},unload=lambda:None)),prepare=lambda engine:None))
                 with patch('app.chat_voice.contact',return_value=CONTACT),patch('app.paths.OUTPUTS',root/'outputs'):
                     result=tasks.voice('tts','preset-Ryan',VOICE,SimpleNamespace(report=lambda *a,**k:None,check=lambda:None,publish=lambda *a:None),token,(scope,'Fixture'))
-                self.assertIn('?private='+scope,result['url']);self.assertTrue((export/(token+'.wav')).read_bytes().startswith(MAGIC))
-                self.assertTrue((export/(token+'.meta')).read_bytes().startswith(MAGIC))
-                self.assertEqual(vault.scope_for(export/(token+'.wav')),scope)
+                    self.assertEqual([group['images'] for group in GalleryGroups(root/'data/opengym.sqlite3').snapshot()],[['TTS/'+path.name]])
+                self.assertTrue(result['url'].endswith(token+'.wav'));self.assertEqual((export/(token+'.wav')).read_bytes(),wav())
 
     def test_public_chat_delete_removes_voice_original_copy_and_group_only(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -180,23 +164,6 @@ class VoiceNotes(unittest.TestCase):
                 groups=GalleryGroups(root/'data/opengym.sqlite3');groups.assign_voice(scope,'Fixture','TTS/'+path.name)
                 ChatAssets(root,export,scope).delete({'messages':[{'requests':[{'id':token,'type':'voice','asset':'TTS/'+path.name}]}]})
             self.assertFalse(path.exists());self.assertFalse(path.with_suffix('.meta').exists());self.assertFalse((export/(token+'.wav')).exists());self.assertTrue(foreign.exists());self.assertEqual(groups.snapshot(),[])
-
-    def test_existing_voice_migrates_with_pin_and_deletes_without_decrypting(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root=Path(temp);vault=get_vault(root);jobs=StudioJobs(root/'job.json');chat=ChatService(jobs,lambda:None,root,SimpleNamespace(installed=lambda:True),privacy=vault)
-            identity=chat.current;scope='chat:'+identity;token='b'*32
-            original=publish_voice(wav(),{'text':'VOICE_FIXTURE_SECRET'},root/'outputs/TTS',owner=ChatAssets.owner(scope,token),root=root)
-            copy=chat.directory/(token+'.wav');copy.write_bytes(wav());copy.with_suffix('.meta').write_text(json.dumps({'source':'TTS/'+original.name}))
-            chat.conversations[identity]['messages']=[{'role':'assistant','content':'Fixture','requests':[{'id':token,'type':'voice','asset':'TTS/'+original.name}]}];chat._save(identity)
-            privacy=PrivacyService(SimpleNamespace(chat=chat,jobs=jobs),vault);key,config,encoded=credentials(scope);session=viewer.set('voice-fixture')
-            try:
-                with patch('app.paths.OUTPUTS',root/'outputs'):
-                    groups=GalleryGroups(root/'data/opengym.sqlite3');groups.assign_voice(scope,'Fixture','TTS/'+original.name)
-                    privacy.protect(scope,config,encoded,{'name':'Fixture lock'})
-                    for path in [original,original.with_suffix('.meta'),copy,copy.with_suffix('.meta')]:self.assertTrue(path.read_bytes().startswith(MAGIC))
-                    privacy.lock(scope);privacy.delete(scope)
-                self.assertFalse(original.exists());self.assertFalse(copy.exists());self.assertEqual(groups.snapshot(),[])
-            finally:viewer.reset(session)
 
     @patch('app.chat_voice.contact',return_value=CONTACT)
     def test_roleplay_voice_runs_with_images_disabled(self,_):

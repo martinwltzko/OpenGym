@@ -60,17 +60,12 @@ class ThumbnailStore:
                        (*values.values(), time.time(), identity))
 
     def public(self,record):
-        from app.privacy import get_vault
-        scope=get_vault(self.outputs.parent).scope_for(self.directory/record['file']) if record['file'] else None
         return {'status': record['status'], 'job_id': record['job_id'], 'model': record['model'],
                 'error': record['error'], 'origin': 'custom',
-                'url': '/api/thumbnails/'+record['file']+('?private='+quote(scope) if scope else '') if record['file'] else None}
+                'url': '/api/thumbnails/'+record['file'] if record['file'] else None}
 
     def save(self, identity, image_path, *, cover=None, model=None):
-        import io
         from PIL import Image, ImageOps
-        from app.privacy import get_vault
-        vault=get_vault(self.outputs.parent);scope=vault.scope_for(image_path)
         self.asset_path(identity)
         if not self.directory.resolve().is_relative_to(self.outputs.resolve()):
             raise ValueError('Thumbnail-Verzeichnis nicht verfügbar.')
@@ -80,15 +75,11 @@ class ThumbnailStore:
         temporary = destination.with_suffix('.tmp')
         previous = self.records().get(identity, {}).get('file')
         try:
-            with Image.open(io.BytesIO(vault.read(image_path,background=True)) if scope else image_path) as original:
+            with Image.open(image_path) as original:
                 image = ImageOps.exif_transpose(original)
                 image = image.convert('RGBA' if 'A' in image.getbands() else 'RGB')
                 image.thumbnail((512, 512), Image.Resampling.LANCZOS)
-                if scope:
-                    buffer=io.BytesIO();image.save(buffer,format='WEBP',quality=86,method=4)
-                    vault.register_file(destination,scope)
-                    temporary.write_bytes(vault.seal(scope,buffer.getvalue(),'image/webp'))
-                else:image.save(temporary, format='WEBP', quality=86, method=4)
+                image.save(temporary, format='WEBP', quality=86, method=4)
             self.asset_path(identity)  # The asset may have been deleted during inference.
             temporary.replace(destination)
             self.update(identity, file=name, cover=cover, status='ready', error=None, model=model)
@@ -172,13 +163,7 @@ class ThumbnailService:
             engine = self.studio.models.engine('text_to_image', spec['id'])
             if not engine.installed():
                 raise ValueError('Bitte zuerst ein lokales Bildmodell installieren.')
-            from app.privacy import get_vault
-            from app.privacy.vault import viewer
-            vault=get_vault(self.store.outputs.parent);private_scope=vault.scope_for(source)
-            session=viewer.get()
-            metadata = vault.json(source.with_suffix('.meta'))
-            if private_scope and not hasattr(engine,'generate_owned'):
-                raise ValueError('Dieses Bildmodell unterstützt noch keine verschlüsselte Ausgabe.')
+            metadata = json.loads(source.with_suffix('.meta').read_text(encoding='utf-8'))
             parameters = metadata.get('parameters') or {}
             description = str(metadata.get('text') or parameters.get('prompt') or metadata.get('prompt') or source.stem)[:1000]
             prompt = ('Create a striking square album cover illustration inspired by this audio: '+description+
@@ -191,7 +176,6 @@ class ThumbnailService:
             self.store.update(identity, status='queued', error=None, model=spec['id'], job_id=None)
 
             def work(context):
-                session_token=viewer.set(session)
                 try:
                     with self.lock:
                         self.store.update(identity, status='running', job_id=context.job_id)
@@ -200,11 +184,7 @@ class ThumbnailService:
                     self.studio.prepare_engine(engine)
                     def progress(value=0, desc='Working…', **_):
                         context.report(value, desc='Thumbnail · '+desc)
-                    if private_scope:
-                        from app.chat_assets import ChatAssets
-                        images,metadata_path,message=engine.generate_owned(request,progress,preview=context.preview,
-                            owner=ChatAssets.owner(private_scope,uuid.uuid4().hex))
-                    else:images, metadata_path, message = engine.generate(request, progress, preview=context.preview)
+                    images, metadata_path, message = engine.generate(request, progress, preview=context.preview)
                     context.check()
                     image = Path(images[0]).resolve()
                     if not image.is_relative_to(self.store.outputs.resolve()):
@@ -215,16 +195,14 @@ class ThumbnailService:
                     from app.jobs import JobCancelled
                     self.store.update(identity, status='cancelled' if isinstance(error, JobCancelled) else 'failed', error=str(error))
                     raise
-                finally:viewer.reset(session_token)
 
             def cancel():
                 with self.lock:
                     self.store.update(identity, status='cancelled', error=None)
             try:
-                job = self.studio.jobs.submit('Thumbnail · '+spec['label'], 'Geschützter Ordner' if private_scope else description, seed, work, engine.unload,
+                job = self.studio.jobs.submit('Thumbnail · '+spec['label'], description, seed, work, engine.unload,
                                               kind='image', on_cancel=cancel)
                 job_id = job.get('submission', {}).get('id') or job['id']
-                if private_scope:vault.register_job(job_id,private_scope)
                 self.store.update(identity, job_id=job_id)
                 return {'queued': True, 'job': job, 'thumbnail': self.store.public(self.store.records()[identity])}
             except BaseException as error:

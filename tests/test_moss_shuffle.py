@@ -120,7 +120,6 @@ class MossShuffle(unittest.TestCase):
             self.assertEqual(service.call('forget',{'id':result['id']}),{'removed':1})
             self.assertFalse(archive.exists());self.assertEqual(service.groups.snapshot(),groups)
             self.assertEqual({path:path.read_bytes() for path in retained},original)
-            self.assertEqual(service.privacy_jobs(result['id']),[])
             gate=threading.Event();jobs.start('unrelated','keep',0,lambda job:gate.wait(10),lambda:None)
             try:
                 active=service.generate(self.request())
@@ -133,27 +132,6 @@ class MossShuffle(unittest.TestCase):
                 self.assertEqual(service.call('forget',{'id':active['id']}),{'removed':1})
                 self.assertEqual(service.history({})['items'],[])
             finally:gate.set();self.wait(jobs)
-
-    def test_forgotten_series_still_allows_folder_pin_to_cover_plugin_copies(self):
-        from app.privacy.service import PrivacyService
-        from app.privacy.vault import viewer
-        from app.privacy.crypto import MAGIC
-        from test_privacy import credentials
-        with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary)
-            with patch('app.paths.OUTPUTS',root/'outputs'):
-                service,jobs,_,_,studio=self.fixture(root)
-                studio.plugins=SimpleNamespace(loaded={'moss-shuffle':{'service':service}})
-                result=service.generate(self.request('1'));self.wait(jobs)
-                batch=service.batch(result['id']);item=service.image(result['id'],0)
-                service.call('forget',{'id':result['id']})
-                scope='space:'+batch['group_id'];_,config,key=credentials(scope)
-                session=viewer.set('synthetic-forgotten-series')
-                try:
-                    PrivacyService(studio,service.vault).protect(scope,config,key,{'name':'Synthetic protected folder'})
-                    self.assertTrue((service.context.outputs/item['output']).read_bytes().startswith(MAGIC))
-                    self.assertTrue((root/'outputs'/item['asset']).read_bytes().startswith(MAGIC))
-                finally:viewer.reset(session)
 
     def test_csv_import_encodings_delimiters_and_multiline_prompts_are_editable_entries_only(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -226,38 +204,6 @@ class MossShuffle(unittest.TestCase):
             self.assertEqual(len(calls),3);self.assertEqual(reopened.batch(result['id'])['status'],'completed')
             self.assertEqual(reopened.results({'id':result['id']})['total'],3)
             self.assertEqual(len(reopened.groups.snapshot()),1)
-
-    def test_folder_pin_covers_exports_and_hides_history(self):
-        from app.privacy.service import PrivacyService
-        from app.privacy.vault import viewer,Locked
-        from app.privacy.crypto import MAGIC
-        from test_privacy import credentials
-        with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary)
-            with patch('app.paths.OUTPUTS',root/'outputs'):
-                service,jobs,_,_,studio=self.fixture(root)
-                studio.plugins=SimpleNamespace(loaded={'moss-shuffle':{'service':service}})
-                result=service.generate(self.request('1'));self.wait(jobs)
-                batch=service.batch(result['id']);scope='space:'+batch['group_id']
-                batch['config']['count']='2'
-                with service.connect() as db:db.execute("UPDATE batches SET status='cancelled',config=? WHERE id=?",(json.dumps(batch['config']),batch['id']))
-                archive=service.download(result['id']);self.assertTrue(archive.exists())
-                privacy=PrivacyService(studio,service.vault);_,config,key=credentials(scope);session=viewer.set('synthetic-browser')
-                try:
-                    privacy.protect(scope,config,key,{'name':'Synthetic private folder'})
-                    self.assertFalse(archive.exists())
-                    item=service.image(result['id'],0)
-                    self.assertTrue((service.context.outputs/item['output']).read_bytes().startswith(MAGIC))
-                    self.assertTrue((root/'outputs'/item['asset']).read_bytes().startswith(MAGIC))
-                    privacy.lock(scope)
-                    hidden=service.history({})['items'][0]
-                    self.assertTrue(hidden['locked']);self.assertNotIn('config',hidden)
-                    with self.assertRaises(Locked):service.results({'id':result['id']})
-                    with self.assertRaises(Locked):service.download(result['id'])
-                    privacy.unlock(scope,key)
-                    with self.assertRaisesRegex(ValueError,'PIN-Schutz'):service.call('resume',{'id':result['id']})
-                    self.assertEqual(service.download(result['id']).media_type,'application/zip')
-                finally:viewer.reset(session)
 
     def test_validation_rejects_invalid_parameters_and_keeps_installed_models_unchanged(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -74,7 +74,6 @@ class Editor:
         self.base = f"http://127.0.0.1:{port}"
         self.process = None
         self.log = None
-        self.sensitive = False
         self.lock = threading.RLock()
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         atexit.register(self.unload)
@@ -117,9 +116,7 @@ class Editor:
         except (OSError, RuntimeError):
             return False
 
-    def ensure(self, progress, sensitive=False):
-        if sensitive and not self.sensitive and self.process and self.process.poll() is None:
-            self.unload()
+    def ensure(self, progress):
         if self.process and self.process.poll() is None and self.alive():
             return
         if not self.installed():
@@ -132,8 +129,7 @@ class Editor:
         (ROOT / "logs").mkdir(exist_ok=True)
         if self.log:
             self.log.close()
-        self.sensitive = sensitive
-        self.log = open(os.devnull,"w",encoding='utf-8') if sensitive else self.log_path.open("w", encoding="utf-8")
+        self.log = self.log_path.open("w", encoding="utf-8")
         self.process = subprocess.Popen([str(candidates[0]), "-s", "-u", str(ROOT / "engine_boot.py"),
                                          str(os.getpid()), str(self.port)], cwd=ROOT,
                                         stdout=self.log, stderr=subprocess.STDOUT,
@@ -159,7 +155,6 @@ class Editor:
                     self.process.kill()
                     self.process.wait(timeout=10)
             self.process = None
-            self.sensitive = False
             if self.log:
                 self.log.close()
                 self.log = None
@@ -286,25 +281,21 @@ class Editor:
             progress(1, desc="Image saved")
             return destination, [destination, sidecar], metadata
 
-    def compose(self, images, prompt, resolution, steps, seed, progress, private=False):
-        """Reference composition without plaintext uploads, saved intermediates or previews."""
+    def compose(self, images, prompt, resolution, steps, seed, progress):
+        """Reference composition without uploads, saved intermediates or previews."""
         if not 2 <= len(images) <= 10 or not prompt.strip():
             raise ValueError('Composition needs a scene and one to nine character references.')
         with self.lock:
-            self.ensure(progress,sensitive=private)
+            self.ensure(progress)
             # A worker started before the OpenGym memory nodes were introduced must reload.
             if not self.request('/object_info/OpenGymMemoryImage'):
-                self.unload();self.ensure(progress,sensitive=private)
+                self.unload();self.ensure(progress)
             workflow=graph(prompt,list(range(len(images))),int(resolution),int(steps),int(seed),self.model_files)
             for index,raw in enumerate(images,1):
                 if len(raw)>32_000_000:raise ValueError('Reference image exceeds the size limit.')
                 workflow['load'+str(index)]={'class_type':'OpenGymMemoryImage','inputs':{'data':base64.b64encode(raw).decode('ascii')}}
             workflow['save']={'class_type':'OpenGymMemoryResult','inputs':{'images':['decode',0]}}
-            try:
-                reply=self.request('/prompt',{'prompt':workflow,'client_id':'opengym-'+uuid.uuid4().hex},timeout=60)
-            except Exception:
-                if private:raise RuntimeError('Die geschützte Figurenkomposition konnte nicht gestartet werden.') from None
-                raise
+            reply=self.request('/prompt',{'prompt':workflow,'client_id':'opengym-'+uuid.uuid4().hex},timeout=60)
             prompt_id=reply['prompt_id'];deadline=time.monotonic()+3600
             try:
                 while time.monotonic()<deadline:
@@ -325,9 +316,6 @@ class Editor:
                             'resolution':int(resolution),'prompt':prompt,'reference_count':len(images)-1}
                     time.sleep(.75)
                 self.cancel();raise RuntimeError('Character composition exceeded one hour.')
-            except Exception:
-                if private:raise RuntimeError('Die geschützte Figurenkomposition wurde gestoppt oder ist fehlgeschlagen.') from None
-                raise
             finally:
                 try:self.request('/history',{'delete':[prompt_id]})
                 except (OSError,RuntimeError):pass

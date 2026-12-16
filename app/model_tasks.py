@@ -153,13 +153,10 @@ class ModelTasks:
     def voice(self, identity, contact_id, script, job, token, group, temporary=False):
         from app.chat_voice import request_for_contact,voice_request
         from app.chat_assets import ChatAssets
-        from app.privacy import get_vault
         voice_request(json.dumps({'requests':[script]}))
-        owner=ChatAssets.owner(group[0],token);vault=get_vault(self.context.root)
-        private=vault.protected(owner['scope']);engine=self.context.models.engine('speech',identity)
+        owner=ChatAssets.owner(group[0],token);engine=self.context.models.engine('speech',identity)
         if not engine.installed():raise ValueError('Qwen TTS ist nicht installiert.')
         if temporary and not getattr(engine,'supports_temporary_voice',False):raise ValueError('Dieses TTS-Modell unterstützt noch keine temporäre Ausgabe.')
-        if private and not getattr(engine,'supports_private_voice',False):raise ValueError('Dieses TTS-Modell unterstützt noch keine verschlüsselte Ausgabe.')
         request=request_for_contact(contact_id,script,self.context.root)
         request['owner']=owner
         if temporary:request['temporary']=True
@@ -185,17 +182,14 @@ class ModelTasks:
             job.check()
             target=(self.context.outputs/(token+'.wav')).resolve()
             if target.parent!=self.context.outputs.resolve():raise ValueError('Ungültige Ausgabe-ID.')
-            if private:vault.register_file(target,owner['scope'])
             shutil.copyfile(source,target)
             metadata={'schema':'opengym.chat-voice.v1','source':asset,'owner':owner,**{key:value for key,value in request.items() if key!='owner'}}
-            if private:vault.write(target.with_suffix('.meta'),owner['scope'],json.dumps(metadata,ensure_ascii=False).encode('utf-8'),'application/json')
-            else:target.with_suffix('.meta').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
+            target.with_suffix('.meta').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
             job.publish('Qwen TTS',[],[str(target),str(target.with_suffix('.meta'))],'Sprachnachricht gespeichert.',0)
             prefix=getattr(self.context,'media_prefix','/api/media/plugins/'+self.context.id+'/')
-            suffix='?private='+owner['scope'] if private else ''
             audio_metadata=(result.get('clips') or [{}])[0].get('metadata',{})
             duration=audio_metadata.get('duration',0)
-            return {'url':prefix+target.name+suffix,'meta_url':prefix+target.with_suffix('.meta').name+suffix,'asset':asset,
+            return {'url':prefix+target.name,'meta_url':prefix+target.with_suffix('.meta').name,'asset':asset,
                 'duration':duration,'waveform':audio_metadata.get('waveform',[]),'created_at':audio_metadata.get('created_at'),'contact_id':contact_id,'speaker':request['contact_name'],'instruct_applied':request['instruct_applied']}
         finally:engine.unload()
 
@@ -219,19 +213,12 @@ class ModelTasks:
                     {'model':identity,'prompt':prompt,'parameters':request,'quality':quality})
                 return {**media,'prompt':prompt}
             generate=getattr(engine,'generate_owned',None) if owner else None
-            from app.privacy import get_vault
-            vault=get_vault(self.context.root)
-            private=bool(owner and vault.protected(owner['scope']))
-            if private and not generate:raise ValueError('Dieses Bildmodell unterstützt noch keine verschlüsselte Chat-Ausgabe.')
             if generate:paths,metadata,message=generate(request,job.report,preview=job.preview,owner=owner)
             else:paths,metadata,message=engine.generate(request,job.report,preview=job.preview)
             return self.export_image(paths[0],identity,prompt,request,job,token,group,quality,owner,message)
         finally: engine.unload()
 
     def export_image(self, source, identity, prompt, request, job, token, group, quality, owner, message):
-        from app.privacy import get_vault
-        vault=get_vault(self.context.root)
-        private=bool(owner and vault.protected(owner['scope']))
         paths=[source]
         source=Path(paths[0]).resolve(); outputs=(self.context.root/'outputs').resolve()
         if not source.is_relative_to(outputs) or source.suffix.lower()!='.png' or not source.is_file():
@@ -241,17 +228,15 @@ class ModelTasks:
         target=(self.context.outputs/(token+'.png')).resolve()
         if target.parent!=self.context.outputs.resolve(): raise ValueError('Ungültige Ausgabe-ID.')
         # Keep the model original available in Spaces; the chat owns its export copy.
-        if private:vault.register_file(target,owner['scope'])
         shutil.copyfile(source,target)
         meta={'schema':'opengym.plugin-image.v1','plugin':self.context.id,'model':identity,
             'prompt':prompt,'seed':request['seed'],'source':source.relative_to(outputs).as_posix(),
             'parameters':request,'quality':quality}
-        if private:vault.write(target.with_suffix('.meta'),owner['scope'],json.dumps(meta,ensure_ascii=False).encode('utf-8'),'application/json')
-        else:target.with_suffix('.meta').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
+        target.with_suffix('.meta').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
         asset=source.relative_to(outputs).as_posix()
         job.publish(self.context.id, [str(target)], [str(target),str(target.with_suffix('.meta'))],message,request['seed'])
         prefix=getattr(self.context,'media_prefix','/api/media/plugins/'+self.context.id+'/')
-        return {'url':prefix+target.name+('?private='+owner['scope'] if private else ''),'prompt':prompt,'asset':asset}
+        return {'url':prefix+target.name,'prompt':prompt,'asset':asset}
 
     def scene(self, identity, edit_identity, prompt, references, job, token, group, quality='standard'):
         """MOSS scene -> reference composition -> one final published asset."""
@@ -259,10 +244,8 @@ class ModelTasks:
         from PIL import Image
         from app.chat_assets import ChatAssets
         from app.output_store import publish_image
-        from app.privacy import get_vault
         if quality not in IMAGE_QUALITY:raise ValueError('Ungültige Bildqualität.')
-        owner=ChatAssets.owner(group[0],token);vault=get_vault(self.context.root)
-        private=vault.protected(owner['scope']);size,steps=IMAGE_QUALITY[quality]
+        owner=ChatAssets.owner(group[0],token);size,steps=IMAGE_QUALITY[quality]
         base=(self.context.root/'inference/MOSS/cache/moss-runs').resolve();staging=base/token
         if staging.resolve().parent!=base:raise ValueError('Ungültiger Zwischenbildpfad.')
         portraits=[]
@@ -271,7 +254,7 @@ class ModelTasks:
             if not re.fullmatch('[0-9a-f]{32}',ref_token):raise ValueError('Ungültige Figurenreferenz.')
             path=(self.context.outputs/(ref_token+'.png')).resolve()
             if path.parent!=self.context.outputs.resolve():raise ValueError('Ungültige Figurenreferenz.')
-            portraits.append(vault.read(path,background=True))
+            portraits.append(path.read_bytes())
         if not portraits:raise ValueError('Keine fertigen Figurenreferenzen vorhanden.')
         moss=self.context.models.engine('text_to_image',identity)
         editor=self.context.models.engine('image_edit',edit_identity)
@@ -296,7 +279,6 @@ class ModelTasks:
                 path=Path(paths[0]).resolve()
                 if path.parent!=staging.resolve() or path.suffix!='.png':raise ValueError('Ungültiges MOSS-Zwischenbild.')
                 raw=path.read_bytes()
-                if private:raw=vault.open(owner['scope'],raw,background=True)
             finally:moss.unload()
             self.context.prepare(editor)
             passes=[];chunks=(len(portraits)+8)//9
@@ -308,7 +290,7 @@ class ModelTasks:
                     'Depict only the characters called for by the scene. Keep different identities separate; no collage, labels or text. '
                     'Preserve identities already established in image 1. Scene: '+prompt+'\nReference identities:\n'+mapping)
                 raw,parameters=editor.compose([raw,*portraits[first:first+9]],instruction,size,20,seed,
-                    progress(.5+.48*index/chunks,.48/chunks,'Figuren werden mit Qwen Image eingearbeitet …'),private=private)
+                    progress(.5+.48*index/chunks,.48/chunks,'Figuren werden mit Qwen Image eingearbeitet …'))
                 passes.append(parameters);job.check()
             with Image.open(io.BytesIO(raw)) as image:
                 source,_=publish_image(image,'Qwen-Image',{'pipeline':['MOSS','Qwen-Image'],'prompt':prompt,
